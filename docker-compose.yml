@@ -1,0 +1,42 @@
+# Local stack: Postgres + web + a daily alert runner. `docker compose up`
+x-app-env: &app-env
+  POSTGRES_DB: colony
+  POSTGRES_USER: colony
+  POSTGRES_PASSWORD: colony
+  POSTGRES_HOST: db
+  DJANGO_DEBUG: "1"
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: colony
+      POSTGRES_USER: colony
+      POSTGRES_PASSWORD: colony
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U colony"]
+      interval: 5s
+      retries: 10
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+  scheduler:
+    build: .
+    command: sh -c "sleep 60; while true; do python manage.py run_rules; sleep 86400; done"
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,85 @@
+# Mouse colony backbone
+
+A working skeleton for mouse colony management software in the spirit of SoftMouse, JCMS, Moustra, and MouseJ: mice, cages, matings, litters, genotypes, pedigrees, IACUC protocols, alerts, per diem, an audit trail, and an add-on system. Django 5.2, Django REST Framework, and PostgreSQL, with the genetics and husbandry logic in a separate pure-Python package.
+
+## Quick start
+
+Needs Python 3.10 or newer (Django 5.2). If your system Python is older, `uv python install 3.12` gets one.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py makemigrations colony      # first run only; commit the result
+python manage.py migrate
+python manage.py test                       # run this before anything else
+python manage.py createsuperuser
+python manage.py seed_demo --user <your-username>
+python manage.py runserver
+```
+
+- Admin (a usable first interface for setup and corrections): http://localhost:8000/admin/
+- Browsable REST API: http://localhost:8000/api/ ; breeding planner: `POST /api/planner/cross/` ; census and per diem: `GET /api/reports/census/`
+- Alerts: `python manage.py run_rules` (schedule it daily)
+- Docker: `docker compose up` runs Postgres, the app, and a daily rule runner. Generate migrations in your local virtualenv first.
+
+## Layout
+
+```
+colony_core/        pure Python, no Django
+  genetics.py         genotype notation, multi-locus predictions (autosomal, X, Y, mito),
+                      parentage checks, linkage warnings, litters-needed calculator
+  generations.py      N/F generation nomenclature (F1 = N1, backcrosses, intercrosses)
+  policy.py           husbandry and IACUC defaults as data, overridable per lab
+colony/             Django app
+  models.py           the schema
+  services.py         every state change: atomic, validated, emits events
+  events.py           append-only event log + publish/subscribe for add-ons
+  rules.py            alert engine that keeps Task rows in sync
+  census.py           cage-days, per diem, colony snapshot
+  api.py, serializers.py, permissions.py   REST API with per-lab roles
+  admin.py            Django admin configuration
+  management/commands/  seed_demo, run_rules
+addons/example_addon/ template add-on: webhook notifications and a custom rule
+config/             settings (all from environment variables), URLs, health check
+.claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)
+docs/               aws.md (deployment spec), roadmap.md (phased plan with prompts)
+```
+
+## How it fits together
+
+The data model's spine is a loop: a mating produces litters, litters are weaned into mice, and mice go into new matings, so pedigrees come for free. A mouse's cage (where it is) is separate from its mating membership (what it's doing), because breeders get moved. Pups exist as counts on a litter until weaning. Mice are never deleted; they exit with a status, date, and reason.
+
+Every change goes through one function in `colony/services.py` (set up a mating, record a litter, wean, genotype, move, exit, close a cage). Each validates first, writes atomically, and emits an event. The event table is the audit trail, the per-mouse timeline, and the hook add-ons subscribe to. A daily rules run turns conditions (wean due, overcrowded cage, idle mating, expiring protocol, empty cage still billing) into tasks and closes them when the condition clears.
+
+When pups are weaned, the genetics engine fills in every genotype the cross determines (fl/fl x fl/fl needs no PCR), leaves the rest pending, and computes the generation. A genotype that the recorded parents can't produce raises a `genotype.inconsistent` event, which usually means a swapped tail sample or ear tag.
+
+## Extending it
+
+Without code: lab-defined custom fields (`CustomField`, stored in each record's `extra`), and policy overrides in `Lab.config["policy"]`, for example `{"policy": {"wean_latest_age_days": 28, "max_adults_per_cage": 4}}`.
+
+With an add-on (a Django app listed in `COLONY_ADDONS`):
+
+```python
+from colony.events import subscribe
+from colony.rules import Rule, TaskSpec, register
+
+@subscribe("litter.weaned")
+def label_new_cages(event):
+    ...  # print cage cards, notify a channel, sync to another system
+
+@register
+class SentinelDue(Rule):
+    key = "sentinel"
+    def evaluate(self, lab, today, policy):
+        yield TaskSpec(key="sentinel:q1", title="Submit quarterly sentinel samples")
+```
+
+Add-ons can also define their own models (cryopreservation, experiments, surgeries) and register API routes on `colony.api.router` from `AppConfig.ready()`. See `addons/example_addon/`.
+
+## Working on it with Claude Code
+
+`CLAUDE.md` holds the rules every session follows. `.claude/agents/` defines six subagents (domain reviewer, test engineer, security reviewer, AWS infrastructure, frontend, data importer). `.claude/settings.json` blocks deploys, pushes, and reading `.env`, and re-runs the genetics tests after any edit to `colony_core/`. Start with Phase 0 in `docs/roadmap.md`.
+
+## Status
+
+Phase 0 is done. The full suite (98 Django tests plus the `colony_core` tests) passes on Python 3.12 against SQLite; it hasn't been run against Postgres yet. Findings from the Phase 0 reviews that are still open, and the policy questions for the PI, are in `docs/phase0-review.md`. Husbandry numbers in `ColonyPolicy` are common defaults, not regulations: set them to your institution's IACUC policies.

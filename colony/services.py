@@ -1,0 +1,603 @@
+"""
+Workflow layer: the only code that changes colony state.
+
+* Each function is atomic and checks invariants before it writes.
+* Each function emits domain events (colony.events.emit). Those are the audit
+  trail, the per-mouse timeline, and the hook that add-ons listen to.
+* API views, admin actions, importers, and add-ons call these functions instead
+  of saving models directly, so the biology lives in one place.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from colony_core import genetics
+from colony_core.generations import Generation, offspring_generation
+from colony_core.policy import FEMALE, MALE, breeder_problems, split_into_cages
+
+from .events import emit
+from .models import (Cage, Counter, CustomField, Genotype, Lab, Litter, Locus, Mating, MatingMember, Mouse,
+                     Task)
+
+ALIVE = Mouse.Status.ALIVE
+SIRE, DAM = MatingMember.Role.SIRE, MatingMember.Role.DAM
+
+
+class ColonyError(Exception):
+    """A workflow would break a colony invariant. The message is written for end users."""
+
+
+def _today() -> date:
+    return timezone.localdate()
+
+
+def _locked(obj):
+    """Lock obj's row for the rest of the transaction and reload it, so checks see committed state.
+
+    Without this, two requests holding the same stale object (a double-submitted wean, say) both
+    pass the status check and both write.
+    """
+    type(obj).objects.select_for_update().get(pk=obj.pk)
+    obj.refresh_from_db()
+    return obj
+
+
+# ── identifiers and custom fields ───────────────────────────────────────────
+
+@transaction.atomic
+def next_id(lab: Lab, key: str, prefix: str, width: int = 5) -> str:
+    try:
+        counter = Counter.objects.select_for_update().get(lab=lab, key=key)
+    except Counter.DoesNotExist:
+        try:  # savepoint: a concurrent first ID for this lab may create the row first
+            with transaction.atomic():
+                Counter.objects.create(lab=lab, key=key)
+        except IntegrityError:
+            pass
+        counter = Counter.objects.select_for_update().get(lab=lab, key=key)
+    counter.value += 1
+    counter.save(update_fields=["value"])
+    return f"{prefix}{counter.value:0{width}d}"
+
+
+def _fresh_id(lab: Lab, key: str, prefix: str, model, field: str, width: int = 5) -> str:
+    """Next unused ID in a per-lab sequence, skipping any that were entered by hand."""
+    while True:
+        candidate = next_id(lab, key, prefix, width)
+        if not model.objects.filter(lab=lab, **{field: candidate}).exists():
+            return candidate
+
+
+def clean_extra(lab: Lab, target: str, extra: dict | None) -> dict:
+    """Validate custom-field values against the lab's CustomField definitions."""
+    definitions = {f.key: f for f in CustomField.objects.filter(lab=lab, target=target)}
+    extra = dict(extra or {})
+    unknown = set(extra) - set(definitions)
+    if unknown:
+        raise ColonyError(f"unknown custom field(s) for {target}: {', '.join(sorted(unknown))}")
+    cleaned = {}
+    for key, definition in definitions.items():
+        value = extra.get(key)
+        if value in (None, ""):
+            if definition.required:
+                raise ColonyError(f"custom field '{definition.label}' is required")
+            continue
+        try:
+            if definition.type == CustomField.Type.NUMBER:
+                if isinstance(value, bool):
+                    raise ValueError
+                value = float(value)
+            elif definition.type == CustomField.Type.BOOLEAN:
+                if not isinstance(value, bool):
+                    raise ValueError
+            elif definition.type == CustomField.Type.DATE:
+                value = date.fromisoformat(str(value)).isoformat()
+            elif definition.type == CustomField.Type.CHOICE:
+                if value not in definition.options:
+                    raise ValueError
+            else:
+                value = str(value)
+        except (TypeError, ValueError):
+            raise ColonyError(f"invalid value for '{definition.label}' ({definition.type}): {value!r}") from None
+        cleaned[key] = value
+    return cleaned
+
+
+def log_edit(lab: Lab, actor, *, fields: list[str], mouse=None, cage=None) -> None:
+    """Audit a direct field edit (notes, ear tag, corrections) made outside a workflow."""
+    emit("record.edited", lab=lab, actor=actor, mouse=mouse, cage=cage, payload={"fields": fields})
+
+
+
+def ensure_same_lab(lab: Lab, **objects) -> None:
+    """Refuse references to another lab's strains, protocols, cages, or mice."""
+    for name, obj in objects.items():
+        if obj is not None and getattr(obj, "lab_id", lab.pk) != lab.pk:
+            raise ColonyError(f"{name} {obj} belongs to another lab")
+
+
+# ── cages ───────────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def create_cage(lab: Lab, *, kind: str = Cage.Kind.HOLDING, barcode: str = "", rack=None, position: str = "",
+                protocol=None, cost_center: str = "", opened_on: date | None = None, extra: dict | None = None,
+                actor=None) -> Cage:
+    ensure_same_lab(lab, protocol=protocol)
+    if barcode and Cage.objects.filter(lab=lab, barcode=barcode).exists():
+        raise ColonyError(f"cage {barcode} already exists")
+    cage = Cage.objects.create(
+        lab=lab, kind=kind, barcode=barcode or _fresh_id(lab, "cage", "C-", Cage, "barcode"),
+        rack=rack, position=position, protocol=protocol, cost_center=cost_center,
+        opened_on=opened_on or _today(), extra=clean_extra(lab, "cage", extra))
+    emit("cage.opened", lab=lab, actor=actor, cage=cage, effective_date=cage.opened_on, payload={"kind": kind})
+    return cage
+
+
+def _ensure_room(cage: Cage, incoming: int) -> None:
+    if cage.status != Cage.Status.ACTIVE:
+        raise ColonyError(f"cage {cage} is closed")
+    occupants = cage.residents().count()
+    if occupants + incoming > cage.capacity():
+        raise ColonyError(f"cage {cage} would hold {occupants + incoming} adults (max {cage.capacity()})")
+
+
+@transaction.atomic
+def close_cage(cage: Cage, *, on: date | None = None, actor=None) -> Cage:
+    cage = _locked(cage)
+    if cage.status == Cage.Status.CLOSED:
+        raise ColonyError(f"cage {cage} is already closed")
+    if cage.residents().exists():
+        raise ColonyError(f"cage {cage} still holds live mice; move or exit them first")
+    if cage.matings.filter(status=Mating.Status.ACTIVE).exists():
+        raise ColonyError(f"cage {cage} has an active mating; end it first")
+    cage.status, cage.closed_on = Cage.Status.CLOSED, on or _today()
+    cage.save(update_fields=["status", "closed_on", "updated_at"])
+    emit("cage.closed", lab=cage.lab, actor=actor, cage=cage, effective_date=cage.closed_on)
+    return cage
+
+
+# ── mice ────────────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def add_mouse(lab: Lab, *, sex: str, dob: date | None = None, strain=None, generation: str = "", cage=None,
+              genotypes: dict[str, str] | None = None, origin: str = Mouse.Origin.VENDOR, source: str = "",
+              ear_tag: str = "", protocol=None, uid: str = "", extra: dict | None = None, actor=None) -> Mouse:
+    """Register a founder: purchased, imported, or carried over from a legacy system."""
+    if uid and Mouse.objects.filter(lab=lab, uid=uid).exists():
+        raise ColonyError(f"mouse {uid} already exists")
+    ensure_same_lab(lab, strain=strain, cage=cage, protocol=protocol)
+    if cage is not None:
+        _ensure_room(cage, 1)
+    mouse = Mouse.objects.create(
+        lab=lab, uid=uid or _fresh_id(lab, "mouse", lab.id_prefix, Mouse, "uid"), sex=sex, dob=dob,
+        strain=strain, generation=generation, cage=cage, origin=origin, source=source, ear_tag=ear_tag,
+        protocol=protocol, extra=clean_extra(lab, "mouse", extra))
+    emit("mouse.added", lab=lab, actor=actor, mouse=mouse, cage=cage, effective_date=dob,
+         payload={"origin": origin, "source": source})
+    for symbol, value in (genotypes or {}).items():
+        record_genotype(mouse, symbol, value, method="reported", actor=actor)
+    return mouse
+
+
+@transaction.atomic
+def move_mouse(mouse: Mouse, to_cage: Cage, *, on: date | None = None, actor=None) -> Mouse:
+    if mouse.status != ALIVE:
+        raise ColonyError(f"{mouse} is not alive")
+    if to_cage.lab_id != mouse.lab_id:
+        raise ColonyError("moving a mouse between labs is a transfer, not a move")
+    if mouse.cage_id == to_cage.pk:
+        return mouse
+    _ensure_room(to_cage, 1)
+    origin = mouse.cage
+    mouse.cage = to_cage
+    mouse.save(update_fields=["cage", "updated_at"])
+    emit("mouse.moved", lab=mouse.lab, actor=actor, mouse=mouse, cage=to_cage, effective_date=on or _today(),
+         payload={"from": origin.barcode if origin else None, "to": to_cage.barcode})
+    return mouse
+
+
+@transaction.atomic
+def record_exit(mouse: Mouse, *, status: str, on: date | None = None, reason: str = "", actor=None) -> Mouse:
+    """Death, euthanasia, transfer out, or missing. Mice are never deleted."""
+    if status == ALIVE or status not in Mouse.Status.values:
+        raise ColonyError(f"invalid exit status {status!r}")
+    mouse = _locked(mouse)
+    if mouse.status != ALIVE:
+        raise ColonyError(f"{mouse} already exited ({mouse.status})")
+    on = on or _today()
+    mouse.status, mouse.exit_date, mouse.exit_reason = status, on, reason
+    mouse.save(update_fields=["status", "exit_date", "exit_reason", "updated_at"])
+    MatingMember.objects.filter(mouse=mouse, left_on__isnull=True).update(left_on=on)
+    emit("mouse.exited", lab=mouse.lab, actor=actor, mouse=mouse, cage=mouse.cage, effective_date=on,
+         payload={"status": status, "reason": reason})
+    return mouse
+
+
+# ── genotypes ───────────────────────────────────────────────────────────────
+
+def _locus(lab: Lab, locus) -> Locus:
+    if isinstance(locus, Locus):
+        return locus
+    try:
+        return Locus.objects.get(lab=lab, symbol=locus)
+    except Locus.DoesNotExist:
+        raise ColonyError(f"unknown locus {locus!r}; define it first") from None
+
+
+def _possible_parents(mouse: Mouse) -> tuple[list[Mouse], list[Mouse]]:
+    """Recorded parents, or every breeder in the litter's mating when one isn't resolved (trios)."""
+    sires = [mouse.sire] if mouse.sire_id else []
+    dams = [mouse.dam] if mouse.dam_id else []
+    if mouse.litter_id:
+        mating = mouse.litter.mating
+        sires = sires or mating.breeders(SIRE)
+        dams = dams or mating.breeders(DAM)
+    return sires, dams
+
+
+def parentage_verdict(mouse: Mouse, locus: Locus, genotype: str) -> bool | None:
+    """True/False/None as in genetics.check_parentage, over every candidate parent pair."""
+    sires, dams = _possible_parents(mouse)
+
+    def typed(parent):
+        if parent is None:
+            return None
+        row = parent.genotypes.filter(locus=locus).exclude(status=Genotype.Status.PENDING).first()
+        return row.value if row else None
+
+    core = locus.as_core()
+    verdicts = [genetics.check_parentage(core, genotype, mouse.sex, typed(s), typed(d))
+                for s in (sires or [None]) for d in (dams or [None])]
+    if any(v is True for v in verdicts):
+        return True
+    return False if any(v is False for v in verdicts) else None
+
+
+@transaction.atomic
+def record_genotype(mouse: Mouse, locus, value: str, *, method: str = "PCR", sample_id: str = "",
+                    assayed_on: date | None = None, actor=None) -> Genotype:
+    locus = _locus(mouse.lab, locus)
+    try:
+        alleles = genetics.parse(value, locus.as_core(), mouse.sex)
+    except genetics.GenotypeError as exc:
+        raise ColonyError(str(exc)) from None
+    vocabulary = set(locus.alleles.values_list("symbol", flat=True)) | {genetics.Y, genetics.UNKNOWN}
+    undefined = sorted(set(alleles) - vocabulary)
+    if undefined:
+        raise ColonyError(f"{locus.symbol}: allele(s) {', '.join(undefined)} are not defined for this locus")
+    canonical = genetics.fmt(alleles)
+    before = Genotype.objects.select_for_update().filter(mouse=mouse, locus=locus).first()
+    previous = {"value": before.value, "status": before.status} if before else None
+    row, _ = Genotype.objects.update_or_create(
+        mouse=mouse, locus=locus,
+        defaults={"value": canonical, "status": Genotype.Status.CONFIRMED, "method": method,
+                  "sample_id": sample_id, "assayed_on": assayed_on or _today()})
+    emit("mouse.genotyped", lab=mouse.lab, actor=actor, mouse=mouse,
+         payload={"locus": locus.symbol, "genotype": canonical, "method": method, "sample_id": sample_id,
+                  "previous": previous})
+    if parentage_verdict(mouse, locus, canonical) is False:
+        if mouse.litter_id and mouse.litter.paternity_uncertain:
+            hint = ("Its litter was born too soon after pairing, so the likeliest cause is a different father "
+                    "(the dam was pregnant on arrival); otherwise check for a swapped sample or tag.")
+        else:
+            hint = "Check for a swapped sample or tag, a wrong parent, or an assay problem."
+        emit("genotype.inconsistent", lab=mouse.lab, actor=actor, mouse=mouse, payload={
+            "locus": locus.symbol, "genotype": canonical,
+            "message": f"{mouse} typed {canonical} at {locus.symbol}, which its recorded parents cannot produce. "
+                       + hint})
+    return row
+
+
+def _cross_loci(mating: Mating, parents: list[Mouse]) -> list[Locus]:
+    """The target line's loci plus every locus a parent has a genotype row for."""
+    loci = {locus.pk: locus for locus in mating.strain_produced.loci.all()} if mating.strain_produced else {}
+    for parent in parents:
+        for row in parent.genotypes.select_related("locus"):
+            loci.setdefault(row.locus_id, row.locus)
+    return sorted(loci.values(), key=lambda locus: locus.symbol)
+
+
+def _cross_genotypes(mouse: Mouse, loci: list[Locus]) -> dict[str, str]:
+    """Resolved genotypes, plus wild type at loci an inbred background stock cannot carry."""
+    known = mouse.genotype_map()
+    if not (mouse.strain and mouse.strain.is_inbred):
+        return known
+    carried = set(mouse.strain.loci.values_list("pk", flat=True))
+    for locus in loci:
+        if locus.symbol in known or locus.pk in carried:
+            continue
+        wt = locus.alleles.filter(is_wild_type=True).values_list("symbol", flat=True).first()
+        if wt is None:
+            continue
+        inheritance = locus.inheritance
+        if inheritance == Locus.Inheritance.MITOCHONDRIAL or (
+                inheritance == Locus.Inheritance.Y_LINKED and mouse.sex == MALE):
+            known[locus.symbol] = wt
+        elif inheritance == Locus.Inheritance.Y_LINKED:
+            known[locus.symbol] = genetics.ABSENT
+        elif inheritance == Locus.Inheritance.X_LINKED and mouse.sex == MALE:
+            known[locus.symbol] = f"{wt}/Y"
+        else:
+            known[locus.symbol] = f"{wt}/{wt}"
+    return known
+
+
+def predict_offspring(mating: Mating, dam: Mouse | None = None) -> tuple[genetics.CrossResult | None, list[str]]:
+    """Expected offspring of the mating's sire and a dam; returns (result or None, notes)."""
+    sires = mating.breeders(SIRE)
+    dams = [dam] if dam is not None else mating.breeders(DAM)
+    if len(sires) != 1 or not dams:
+        return None, ["prediction needs exactly one sire and at least one dam"]
+    loci = _cross_loci(mating, [sires[0], *dams])
+    dam_maps = [_cross_genotypes(d, loci) for d in dams]
+    if any(m != dam_maps[0] for m in dam_maps[1:]):
+        return None, ["the dams differ in genotype; record which dam delivered to predict this litter"]
+    try:
+        result = genetics.cross([locus.as_core() for locus in loci], _cross_genotypes(sires[0], loci), dam_maps[0])
+    except genetics.GenotypeError as exc:
+        return None, [str(exc)]
+    return result, list(result.warnings)
+
+
+# ── breeding ────────────────────────────────────────────────────────────────
+
+def _default_line(sire: Mouse, dams: list[Mouse]):
+    """Pups belong to the engineered parent's line, not to the inbred partner's."""
+    for mouse in [sire, *dams]:
+        if mouse.strain and not mouse.strain.is_inbred:
+            return mouse.strain
+    return sire.strain
+
+
+@transaction.atomic
+def setup_mating(lab: Lab, *, sire: Mouse, dams: list[Mouse], cage: Cage | None = None,
+                 setup_date: date | None = None, kind: str | None = None, strain_produced=None,
+                 purpose: str = "", protocol=None, actor=None) -> Mating:
+    setup_date = setup_date or _today()
+    dams = list(dams)
+    if not dams:
+        raise ColonyError("a mating needs at least one dam")
+    if len({d.pk for d in dams}) != len(dams) or sire.pk in {d.pk for d in dams}:
+        raise ColonyError("each breeder can appear only once in a mating")
+    ensure_same_lab(lab, cage=cage, strain_produced=strain_produced, protocol=protocol)
+    policy = lab.policy
+    problems = []
+    for mouse, required in [(sire, MALE)] + [(d, FEMALE) for d in dams]:
+        if mouse.lab_id != lab.pk:
+            problems.append(f"{mouse}: belongs to another lab")
+            continue
+        issues = breeder_problems(
+            sex=mouse.sex, required_sex=required, alive=mouse.status == ALIVE, dob=mouse.dob, on=setup_date,
+            in_active_mating=mouse.mating_memberships.filter(left_on__isnull=True).exists(), policy=policy)
+        problems += [f"{mouse}: {issue}" for issue in issues]
+    if problems:
+        raise ColonyError("; ".join(problems))
+    protocol = protocol or (cage.protocol if cage else None) or sire.protocol
+    if protocol is not None and protocol.is_expired(setup_date):
+        raise ColonyError(f"protocol {protocol} has expired; renew it before setting up breeding")
+    if cage is None:
+        cage = create_cage(lab, kind=Cage.Kind.BREEDING, opened_on=setup_date, protocol=protocol,
+                           cost_center=sire.cage.cost_center if sire.cage else "", actor=actor)
+    mating = Mating.objects.create(
+        lab=lab, code=_fresh_id(lab, "mating", "MT-", Mating, "code", width=4), cage=cage,
+        kind=kind or {1: Mating.Kind.PAIR, 2: Mating.Kind.TRIO}.get(len(dams), Mating.Kind.HAREM),
+        setup_date=setup_date, strain_produced=strain_produced or _default_line(sire, dams), purpose=purpose)
+    for mouse, role in [(sire, SIRE)] + [(d, DAM) for d in dams]:
+        MatingMember.objects.create(mating=mating, mouse=mouse, role=role, joined_on=setup_date)
+        move_mouse(mouse, cage, on=setup_date, actor=actor)
+    prediction, notes = predict_offspring(mating)
+    emit("mating.setup", lab=lab, actor=actor, mating=mating, cage=cage, effective_date=setup_date, payload={
+        "sire": sire.uid, "dams": [d.uid for d in dams],
+        "expected": prediction.table() if prediction else None, "notes": notes})
+    return mating
+
+
+@transaction.atomic
+def end_mating(mating: Mating, *, on: date | None = None, actor=None) -> Mating:
+    mating = _locked(mating)
+    if mating.status != Mating.Status.ACTIVE:
+        raise ColonyError(f"mating {mating} has already ended")
+    on = on or _today()
+    if on < mating.setup_date:
+        raise ColonyError(f"mating {mating} was set up on {mating.setup_date}; it can't end before that")
+    mating.status, mating.end_date = Mating.Status.ENDED, on
+    mating.save(update_fields=["status", "end_date", "updated_at"])
+    mating.members.filter(left_on__isnull=True).update(left_on=on)
+    emit("mating.ended", lab=mating.lab, actor=actor, mating=mating, cage=mating.cage, effective_date=on)
+    return mating
+
+
+@transaction.atomic
+def record_litter(mating: Mating, *, birth_date: date, born_total: int, born_alive: int | None = None,
+                  dam: Mouse | None = None, actor=None) -> Litter:
+    lab = mating.lab
+    born_alive = born_total if born_alive is None else born_alive
+    if born_total < 0 or not 0 <= born_alive <= born_total:
+        raise ColonyError("born_alive must be between 0 and born_total")
+    dams = mating.breeders(DAM)
+    if dam is None and len(dams) == 1:
+        dam = dams[0]
+    if dam is not None and dam.pk not in {d.pk for d in dams}:
+        raise ColonyError(f"{dam} is not a dam in mating {mating}")
+    if birth_date < mating.setup_date:
+        raise ColonyError("the birth date is before the mating was set up")
+    if birth_date > _today():
+        raise ColonyError(f"the birth date {birth_date} is in the future")
+    gestation = lab.policy.gestation_days
+    if dam is not None:
+        _locked(dam)  # serialize litter entry per dam so a double submit can't slip past the check below
+        recent = Litter.objects.filter(dam=dam, birth_date__gt=birth_date - timedelta(days=gestation),
+                                       birth_date__lt=birth_date + timedelta(days=gestation)).first()
+        if recent is not None:
+            raise ColonyError(f"{dam} already has litter {recent} born {recent.birth_date}, less than one "
+                              f"gestation ({gestation} d) apart; check for a duplicate entry or the wrong dam")
+    notes = []
+    paired_days = (birth_date - mating.setup_date).days
+    paternity_uncertain = paired_days < gestation
+    if paternity_uncertain:
+        notes.append(f"born {paired_days} d after pairing (gestation is ~{gestation} d): the dam may have been "
+                     "pregnant already; pups wean without a sire until paternity is confirmed")
+    litter = Litter.objects.create(
+        lab=lab, code=_fresh_id(lab, "litter", "L-", Litter, "code", width=4), mating=mating, dam=dam,
+        birth_date=birth_date, born_total=born_total, born_alive=born_alive,
+        paternity_uncertain=paternity_uncertain)
+    emit("litter.recorded", lab=lab, actor=actor, mating=mating, litter=litter, cage=mating.cage, mouse=dam,
+         effective_date=birth_date, payload={"born_total": born_total, "born_alive": born_alive,
+                                             "paternity_uncertain": paternity_uncertain, "notes": notes})
+    return litter
+
+
+@transaction.atomic
+def confirm_paternity(litter: Litter, *, sire: Mouse, actor=None) -> Litter:
+    """Clear a litter's paternity flag once the mating's sire is confirmed as the father (e.g. by PCR)."""
+    litter = _locked(litter)
+    if litter.status != Litter.Status.NURSING:
+        raise ColonyError(f"litter {litter} is already {litter.status}; confirm paternity before weaning")
+    if not litter.paternity_uncertain:
+        raise ColonyError(f"litter {litter} has no paternity question to confirm")
+    if sire.pk not in {m.pk for m in litter.mating.breeders(SIRE)}:
+        raise ColonyError(f"{sire} is not a sire in mating {litter.mating}")
+    litter.paternity_uncertain = False
+    litter.save(update_fields=["paternity_uncertain", "updated_at"])
+    emit("litter.paternity_confirmed", lab=litter.lab, actor=actor, litter=litter, mating=litter.mating,
+         mouse=sire, payload={"sire": sire.uid})
+    return litter
+
+
+@transaction.atomic
+def mark_litter_lost(litter: Litter, *, on: date | None = None, reason: str = "", actor=None) -> Litter:
+    litter = _locked(litter)
+    if litter.status != Litter.Status.NURSING:
+        raise ColonyError(f"litter {litter} is already {litter.status}")
+    litter.status = Litter.Status.LOST
+    litter.notes = "\n".join(filter(None, [litter.notes, reason]))
+    litter.save(update_fields=["status", "notes", "updated_at"])
+    emit("litter.lost", lab=litter.lab, actor=actor, litter=litter, mating=litter.mating,
+         effective_date=on or _today(), payload={"reason": reason})
+    return litter
+
+
+def _generation_of(mouse: Mouse | None) -> Generation | None:
+    if mouse is None:
+        return None
+    if mouse.strain and mouse.strain.is_inbred and not mouse.generation:
+        return Generation(inbred=mouse.strain.name)
+    return Generation.parse(mouse.generation)
+
+
+def _prefill_genotypes(pup: Mouse, loci: list[Locus], prediction: genetics.CrossResult | None) -> None:
+    """Inferred genotypes where the cross decides them; pending rows (to genotype) elsewhere."""
+    for locus in loci:
+        if locus.inheritance == Locus.Inheritance.Y_LINKED and pup.sex == FEMALE:
+            continue
+        value = prediction.determined(locus.symbol, pup.sex) if prediction else None
+        Genotype.objects.create(
+            mouse=pup, locus=locus, value=value or "", method="parents" if value else "",
+            status=Genotype.Status.INFERRED if value else Genotype.Status.PENDING)
+
+
+@transaction.atomic
+def wean_litter(litter: Litter, *, males: int, females: int, weaned_on: date | None = None, strain=None,
+                protocol=None, actor=None) -> list[Mouse]:
+    """Create identified pup records, split them by sex into weaning cages, pre-fill genotypes."""
+    litter = _locked(litter)
+    if litter.status != Litter.Status.NURSING:
+        raise ColonyError(f"litter {litter} is already {litter.status}")
+    if males < 0 or females < 0 or males + females == 0:
+        raise ColonyError("wean at least one pup (mark the litter lost if none survived)")
+    if males + females > litter.born_alive:
+        raise ColonyError(f"weaning {males + females} pups, but only {litter.born_alive} were born alive")
+    lab, mating = litter.lab, litter.mating
+    ensure_same_lab(lab, strain=strain, protocol=protocol)
+    policy = lab.policy
+    weaned_on = weaned_on or _today()
+    age = (weaned_on - litter.birth_date).days
+    notes = []
+    if age < policy.wean_age_days:
+        notes.append(f"weaned at P{age}, before the policy age of P{policy.wean_age_days}")
+    elif age > policy.wean_latest_age_days:
+        notes.append(f"weaned at P{age}, after the P{policy.wean_latest_age_days} limit")
+
+    sires = mating.breeders(SIRE)
+    sire = sires[0] if len(sires) == 1 else None
+    dam = litter.dam
+    strain = strain or mating.strain_produced or (sire.strain if sire else None)
+    if litter.paternity_uncertain:
+        sire, generation_text, prediction = None, "", None
+        notes.append("paternity unconfirmed (born too soon after pairing): pups have no sire, no generation, "
+                     "and every genotype is pending")
+    else:
+        generation = offspring_generation(_generation_of(sire), _generation_of(dam))
+        generation_text = "" if generation is None or generation.inbred else str(generation)
+        prediction, prediction_notes = predict_offspring(mating, dam=dam)
+        notes += prediction_notes
+    loci = {locus.symbol: locus for locus in strain.loci.all()} if strain else {}
+    if litter.paternity_uncertain:  # still queue genotyping at every locus the known parents carry
+        for locus in _cross_loci(mating, [m for m in [dam, *sires] if m is not None]):
+            loci.setdefault(locus.symbol, locus)
+    if prediction:
+        for locus in Locus.objects.filter(lab=lab, symbol__in=prediction.symbols):
+            loci.setdefault(locus.symbol, locus)
+    protocol = protocol or mating.cage.protocol
+
+    pups: list[Mouse] = []
+    for sex, count in ((MALE, males), (FEMALE, females)):
+        for group in split_into_cages(count, policy.max_adults_per_cage):
+            cage = create_cage(lab, kind=Cage.Kind.WEANING, opened_on=weaned_on, rack=mating.cage.rack,
+                               protocol=protocol, cost_center=mating.cage.cost_center, actor=actor)
+            for _ in range(group):
+                pup = Mouse.objects.create(
+                    lab=lab, uid=_fresh_id(lab, "mouse", lab.id_prefix, Mouse, "uid"), sex=sex,
+                    dob=litter.birth_date, strain=strain, generation=generation_text, litter=litter,
+                    sire=sire, dam=dam, cage=cage, protocol=protocol, origin=Mouse.Origin.BRED)
+                _prefill_genotypes(pup, list(loci.values()), prediction)
+                emit("mouse.weaned", lab=lab, actor=actor, mouse=pup, cage=cage, litter=litter,
+                     effective_date=weaned_on)
+                pups.append(pup)
+
+    litter.status, litter.weaned_on, litter.weaned_count = Litter.Status.WEANED, weaned_on, len(pups)
+    litter.save(update_fields=["status", "weaned_on", "weaned_count", "updated_at"])
+    emit("litter.weaned", lab=lab, actor=actor, litter=litter, mating=mating, cage=mating.cage,
+         effective_date=weaned_on, payload={"males": males, "females": females, "pups": [p.uid for p in pups],
+                                            "generation": generation_text, "notes": notes})
+    return pups
+
+
+# ── pedigree ────────────────────────────────────────────────────────────────
+
+def pedigree(mouse: Mouse, depth: int = 4) -> dict:
+    """Ancestor tree as nested dicts. For very deep or wide queries use a recursive CTE."""
+    def node(m: Mouse | None, level: int):
+        if m is None:
+            return None
+        data = {"uid": m.uid, "sex": m.sex, "dob": m.dob.isoformat() if m.dob else None,
+                "strain": str(m.strain) if m.strain else None, "generation": m.generation,
+                "status": m.status, "genotypes": m.genotype_map(include_pending=True)}
+        if level < depth:
+            data["sire"], data["dam"] = node(m.sire, level + 1), node(m.dam, level + 1)
+        return data
+    return node(mouse, 0)
+
+
+# ── tasks ───────────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def complete_task(task: Task, *, actor=None) -> Task:
+    task.status, task.resolved_at = Task.Status.DONE, timezone.now()
+    task.save(update_fields=["status", "resolved_at", "updated_at"])
+    emit("task.completed", lab=task.lab, actor=actor, payload={"key": task.key, "title": task.title})
+    return task
+
+
+@transaction.atomic
+def dismiss_task(task: Task, *, snooze_days: int = 7, actor=None) -> Task:
+    task.status, task.resolved_at = Task.Status.DISMISSED, timezone.now()
+    task.snoozed_until = _today() + timedelta(days=snooze_days)
+    task.save(update_fields=["status", "resolved_at", "snoozed_until", "updated_at"])
+    emit("task.dismissed", lab=task.lab, actor=actor,
+         payload={"key": task.key, "title": task.title, "snoozed_until": task.snoozed_until.isoformat()})
+    return task

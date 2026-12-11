@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+db.sqlite3
+staticfiles/
+.env
+.env.local
+.env.production
+imports/
+cdk.out/
+node_modules/
+.claude/settings.local.json
+.claude/agent-memory-local/
