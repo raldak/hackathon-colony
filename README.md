@@ -22,6 +22,20 @@ python manage.py runserver
 - Alerts: `python manage.py run_rules` (schedule it daily)
 - Docker: `docker compose up` runs Postgres, the app, and a daily rule runner. Generate migrations in your local virtualenv first.
 
+### Web interface (frontend/)
+
+Needs Node 20 or newer. With the Django server running on port 8000:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173 ; proxies /api and /admin to Django
+npm test           # unit tests (Vitest)
+npm run build      # static build in frontend/dist/
+```
+
+Sign in with a Django user (for the demo, the one passed to `seed_demo`). Screens so far: the task dashboard, the active cage list, and the cage page (type or scan a cage barcode in the top bar) with record litter, wean, genotype, move, exit, and close-cage actions. The frontend uses session login at `/api/session/` and sends Django's CSRF token on every write.
+
 ## Layout
 
 ```
@@ -39,6 +53,7 @@ colony/             Django app
   api.py, serializers.py, permissions.py   REST API with per-lab roles
   admin.py            Django admin configuration
   management/commands/  seed_demo, run_rules
+frontend/           React + TypeScript + Vite web interface (see Web interface above)
 addons/example_addon/ template add-on: webhook notifications and a custom rule
 config/             settings (all from environment variables), URLs, health check
 .claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)

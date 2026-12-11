@@ -10,15 +10,24 @@ from __future__ import annotations
 
 from datetime import date
 
+import logging
+
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.signals import user_login_failed
+from django.dispatch import receiver
 from django.db import IntegrityError
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.routers import DefaultRouter
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -27,7 +36,8 @@ from colony_core import genetics
 from . import serializers as s
 from . import services
 from .census import cage_census, colony_snapshot
-from .models import Allele, Cage, Event, Genotype, Lab, Litter, Locus, Mating, Mouse, Protocol, Strain, Task
+from .models import (Allele, Cage, Event, Genotype, Lab, Litter, Locus, Mating, Membership, Mouse, Protocol, Strain,
+                     Task)
 from .permissions import LabRole, has_role, resolve_lab
 from .services import ColonyError
 
@@ -167,8 +177,12 @@ class CageViewSet(LabScoped, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        state = self.request.query_params.get("status")
-        return qs.filter(status=state) if state else qs
+        params = self.request.query_params
+        if params.get("status"):
+            qs = qs.filter(status=params["status"])
+        if params.get("barcode"):
+            qs = qs.filter(barcode=params["barcode"])
+        return qs
 
     def perform_create(self, serializer):
         d = serializer.validated_data
@@ -279,6 +293,15 @@ class MatingViewSet(LabScoped, viewsets.ModelViewSet):
     serializer_class = s.MatingSerializer
     http_method_names = NO_DELETE
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        params = self.request.query_params
+        if params.get("status"):
+            qs = qs.filter(status=params["status"])
+        if params.get("cage"):
+            qs = qs.filter(cage__barcode=params["cage"])
+        return qs
+
     def create(self, request, *args, **kwargs):
         body = s.MatingIn(data=request.data)
         body.is_valid(raise_exception=True)
@@ -319,6 +342,17 @@ class LitterViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
     queryset = Litter.objects.select_related("mating__cage", "dam")
     serializer_class = s.LitterSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        params = self.request.query_params
+        if params.get("status"):
+            qs = qs.filter(status=params["status"])
+        if params.get("cage"):
+            # A dam moved out to deliver keeps her litter with her, so match her cage too.
+            barcode = params["cage"]
+            qs = qs.filter(Q(mating__cage__barcode=barcode) | Q(dam__cage__barcode=barcode)).distinct()
+        return qs
+
     @action(detail=True, methods=["post"])
     def wean(self, request, pk=None):
         body = s.WeanIn(data=request.data)
@@ -334,13 +368,18 @@ class LitterViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
 
 
 class TaskViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
-    queryset = Task.objects.all()
+    queryset = Task.objects.select_related("cage", "mouse")
     serializer_class = s.TaskSerializer
 
     def get_queryset(self):
         qs = super().get_queryset()
-        state = self.request.query_params.get("status", Task.Status.OPEN)
-        return qs if state == "all" else qs.filter(status=state)
+        params = self.request.query_params
+        state = params.get("status", Task.Status.OPEN)
+        if state != "all":
+            qs = qs.filter(status=state)
+        if params.get("cage"):
+            qs = qs.filter(cage__barcode=params["cage"])
+        return qs
 
     @action(detail=True, methods=["post"])
     def done(self, request, pk=None):
@@ -408,6 +447,65 @@ class CensusView(APIView):
         if end < start:
             raise ValidationError({"end": "end is before start"})
         return Response({"census": cage_census(lab, start, end), "snapshot": colony_snapshot(lab)})
+
+
+# ── session (for the web frontend) ──────────────────────────────────────────
+
+def _session_state(request) -> dict:
+    user = request.user
+    if not user.is_authenticated:
+        return {"authenticated": False}
+    if user.is_superuser:
+        labs = [{"id": lab.pk, "name": lab.name, "role": "admin"} for lab in Lab.objects.order_by("name")]
+    else:
+        labs = [{"id": m.lab_id, "name": m.lab.name, "role": m.role}
+                for m in Membership.objects.filter(user=user).select_related("lab").order_by("lab__name")]
+    return {"authenticated": True, "username": user.get_username(), "labs": labs}
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class SessionView(APIView):
+    """GET: who is signed in and their labs; also sets the CSRF cookie the frontend sends back."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(_session_state(request))
+
+
+auth_log = logging.getLogger("colony.auth")
+
+
+@receiver(user_login_failed)
+def _log_failed_login(sender, credentials, request=None, **kwargs):
+    """Leave a trace of password guessing. Never log the password."""
+    ip = request.META.get("REMOTE_ADDR", "?") if request is not None else "?"
+    auth_log.warning("failed login for %r from %s", str(credentials.get("username", ""))[:150], ip)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LoginView(APIView):
+    """POST {username, password}. CSRF is enforced even though the caller isn't signed in yet;
+    attempts are rate-limited per client IP (REST_FRAMEWORK DEFAULT_THROTTLE_RATES["login"])."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        user = authenticate(request, username=str(request.data.get("username", "")),
+                            password=str(request.data.get("password", "")))
+        if user is None or not user.is_active:
+            return Response({"detail": "Wrong username or password."}, status=status.HTTP_400_BAD_REQUEST)
+        login(request, user)
+        return Response(_session_state(request))
+
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        logout(request)
+        return Response({"authenticated": False})
 
 
 router = DefaultRouter()

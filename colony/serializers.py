@@ -108,10 +108,14 @@ class LitterSerializer(serializers.ModelSerializer):
 
 
 class TaskSerializer(serializers.ModelSerializer):
+    cage_barcode = serializers.CharField(source="cage.barcode", read_only=True, default=None)
+    mouse_uid = serializers.CharField(source="mouse.uid", read_only=True, default=None)
+
     class Meta:
         model = Task
         fields = ["id", "rule", "key", "title", "detail", "due_on", "priority", "status", "snoozed_until",
-                  "auto_resolved", "assigned_to", "mouse", "cage", "mating", "litter"]
+                  "auto_resolved", "assigned_to", "mouse", "mouse_uid", "cage", "cage_barcode", "mating",
+                  "litter"]
         read_only_fields = fields
 
 

@@ -20,7 +20,7 @@ Build order (each step: build, test-engineer, the matching reviewer, then a demo
 
 | # | Slice | Agents |
 |---|---|---|
-| 1 | Frontend scaffold, login, task dashboard, cage page (Phase 2, first screens only) | frontend-builder, test-engineer |
+| 1 | **Done 2026-12-11.** Frontend scaffold, login, task dashboard, cage list, cage page with record litter, wean, genotype, move, exit, close; tasks re-sync after each workflow | frontend-builder, test-engineer |
 | 2 | External sources: MGI (alleles, recombinase activity), PubMed/Europe PMC, IMSR; recorded fixtures | external-data, security-reviewer |
 | 3 | Assistant core on Bedrock + Line Explorer | assistant-builder, frontend-builder, security-reviewer |
 | 4 | Strain Finder (IMSR, JAX, vendor link-outs; "already in colony" check; wish list) | external-data, assistant-builder, frontend-builder |

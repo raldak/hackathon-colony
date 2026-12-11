@@ -1,0 +1,149 @@
+// Thin client for the Django REST API. All biology and validation live on the
+// server; this file only sends requests and turns errors into readable text.
+
+export type Lab = { id: number; name: string; role: 'viewer' | 'member' | 'manager' | 'admin' }
+export type Session = { authenticated: false } | { authenticated: true; username: string; labs: Lab[] }
+
+export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] }
+
+export type Task = {
+  id: number
+  rule: string
+  title: string
+  detail: string
+  due_on: string | null
+  priority: 1 | 2 | 3 | 4
+  status: 'open' | 'done' | 'dismissed'
+  mouse: number | null
+  mouse_uid: string | null
+  cage: number | null
+  cage_barcode: string | null
+  mating: number | null
+  litter: number | null
+}
+
+export type Cage = {
+  id: number
+  barcode: string
+  kind: string
+  status: 'active' | 'closed'
+  position: string
+  protocol: number | null
+  capacity: number
+  opened_on: string
+  closed_on: string | null
+  residents: string[]
+  notes: string
+}
+
+export type Genotype = { locus: string; value: string; status: string; method: string }
+
+export type Mouse = {
+  id: number
+  uid: string
+  ear_tag: string
+  sex: 'M' | 'F' | 'U'
+  dob: string | null
+  age_days: number | null
+  strain: number | null
+  generation: string
+  status: string
+  cage_barcode: string | null
+  sire_uid: string | null
+  dam_uid: string | null
+  genotypes: Genotype[]
+}
+
+export type Mating = {
+  id: number
+  code: string
+  cage_barcode: string
+  kind: string
+  status: string
+  setup_date: string
+  purpose: string
+  sires: string[]
+  dams: string[]
+}
+
+export type Litter = {
+  id: number
+  code: string
+  mating: number
+  dam_uid: string | null
+  birth_date: string
+  age_days: number
+  born_total: number
+  born_alive: number
+  status: 'nursing' | 'weaned' | 'lost'
+  weaned_on: string | null
+  weaned_count: number | null
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function csrfToken(cookie: string = document.cookie): string {
+  const match = cookie.split('; ').find((part) => part.startsWith('csrftoken='))
+  return match ? decodeURIComponent(match.slice('csrftoken='.length)) : ''
+}
+
+// DRF errors come as {"detail": "..."} or {"field": ["..."]}; flatten either into one line.
+export function errorMessage(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>
+    if (typeof record.detail === 'string') return record.detail
+    const parts = Object.entries(record).map(([field, value]) => {
+      const text = Array.isArray(value) ? value.join(' ') : String(value)
+      return field === 'non_field_errors' ? text : `${field}: ${text}`
+    })
+    if (parts.length) return parts.join('; ')
+  }
+  return fallback
+}
+
+export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (method !== 'GET') {
+    headers['Content-Type'] = 'application/json'
+    headers['X-CSRFToken'] = csrfToken()
+  }
+  const response = await fetch(path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+  const text = await response.text()
+  const body = text ? safeJson(text) : null
+  if (!response.ok) {
+    throw new ApiError(response.status, errorMessage(body, `Request failed (${response.status})`))
+  }
+  return body as T
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+export function withParams(path: string, params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  }
+  const qs = query.toString()
+  return qs ? `${path}?${qs}` : path
+}
+
+export const PRIORITY_LABEL: Record<Task['priority'], string> = { 1: 'Low', 2: 'Normal', 3: 'High', 4: 'Urgent' }
+export const SEX_LABEL: Record<Mouse['sex'], string> = { M: 'Male', F: 'Female', U: 'Unknown' }

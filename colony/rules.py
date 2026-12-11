@@ -269,3 +269,29 @@ def _sync(rule: Rule, lab: Lab, today: date, policy: ColonyPolicy, stats: dict) 
             task.status, task.auto_resolved, task.resolved_at = Task.Status.DONE, True, timezone.now()
             task.save(update_fields=["status", "auto_resolved", "resolved_at", "updated_at"])
             stats["closed"] += 1
+
+
+# ── refresh after workflows ─────────────────────────────────────────────────
+
+# One event per workflow that can open or clear a task. Per-pup and follow-on
+# events (mouse.weaned, mouse.added, genotype.inconsistent) are left out so a
+# wean re-syncs once, not once per pup. task.* events are left out so marking a
+# task done doesn't immediately re-open it; the daily run does that if the
+# condition still holds.
+REFRESH_ON = ("cage.opened", "cage.closed", "mouse.moved", "mouse.exited", "mouse.genotyped",
+              "mating.setup", "mating.ended", "litter.recorded", "litter.weaned", "litter.lost",
+              "litter.paternity_confirmed")
+
+
+def _refresh_after_workflow(event) -> None:
+    from django.conf import settings
+    if getattr(settings, "COLONY_REFRESH_TASKS_ON_EVENT", True):
+        run_rules(event.lab)
+
+
+def _connect_refresh() -> None:
+    from .events import subscribe
+    subscribe(*REFRESH_ON)(_refresh_after_workflow)
+
+
+_connect_refresh()

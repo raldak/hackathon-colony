@@ -1,0 +1,77 @@
+import { useState, type FormEvent } from 'react'
+import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import CageList from './pages/CageList'
+import CagePage from './pages/CagePage'
+import Dashboard from './pages/Dashboard'
+import Login from './pages/Login'
+import { useSession } from './session'
+
+export default function App() {
+  const { session, loading } = useSession()
+  if (loading) return <p className="center muted">Loading…</p>
+  if (!session?.authenticated) return <Login />
+  return (
+    <>
+      <Header />
+      <main>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/cages" element={<CageList />} />
+          <Route path="/cages/:barcode" element={<CagePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </>
+  )
+}
+
+function Header() {
+  const { session, lab, setLabId, logout } = useSession()
+  const labs = session?.authenticated ? session.labs : []
+  return (
+    <header className="topbar">
+      <Link to="/" className="brand">Colony</Link>
+      <nav aria-label="Main">
+        <NavLink to="/" end>Tasks</NavLink>
+        <NavLink to="/cages">Cages</NavLink>
+      </nav>
+      <CageJump />
+      <div className="topbar-right">
+        {labs.length > 1 ? (
+          <label>
+            <span className="visually-hidden">Lab</span>
+            <select value={lab?.id} onChange={(event) => setLabId(Number(event.target.value))}>
+              {labs.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+            </select>
+          </label>
+        ) : (
+          <span className="muted">{lab?.name}</span>
+        )}
+        <button type="button" className="secondary" onClick={logout}>Sign out</button>
+      </div>
+    </header>
+  )
+}
+
+// Type or scan a cage card barcode to open the cage. A USB/Bluetooth barcode
+// scanner types the code and presses Enter, so this works with one too.
+function CageJump() {
+  const [code, setCode] = useState('')
+  const navigate = useNavigate()
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const barcode = code.trim()
+    if (barcode) {
+      navigate(`/cages/${encodeURIComponent(barcode)}`)
+      setCode('')
+    }
+  }
+  return (
+    <form className="cage-jump" onSubmit={submit} role="search">
+      <label htmlFor="cage-jump" className="visually-hidden">Cage barcode</label>
+      <input id="cage-jump" placeholder="Scan or type cage…" value={code} onChange={(e) => setCode(e.target.value)}
+        autoComplete="off" />
+      <button type="submit">Open</button>
+    </form>
+  )
+}

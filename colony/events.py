@@ -14,6 +14,10 @@ Kinds emitted by colony.services:
   mouse.genotyped  genotype.inconsistent  mating.setup  mating.ended  litter.recorded
   litter.weaned  litter.lost  litter.paternity_confirmed  task.completed  task.dismissed
   record.edited
+
+colony.rules subscribes to the workflow kinds in rules.REFRESH_ON and re-syncs
+tasks after commit, so a wean or exit clears its task without waiting for the
+daily run (turn off with COLONY_REFRESH_TASKS_ON_EVENT=0).
 """
 
 from __future__ import annotations

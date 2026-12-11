@@ -95,6 +95,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 100,
     "EXCEPTION_HANDLER": "colony.api.exception_handler",
+    # Login attempts per client IP. Behind a load balancer, set NUM_PROXIES so the
+    # real client IP is used rather than the balancer's.
+    "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("COLONY_LOGIN_RATE", "10/min")},
+    "NUM_PROXIES": int(os.environ["DJANGO_NUM_PROXIES"]) if os.environ.get("DJANGO_NUM_PROXIES") else None,
 }
 
 if not DEBUG:  # behind an HTTPS load balancer
@@ -102,6 +106,9 @@ if not DEBUG:  # behind an HTTPS load balancer
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
 
 COLONY_WEBHOOK_URL = os.environ.get("COLONY_WEBHOOK_URL", "")
+
+# Re-sync alert tasks right after a workflow (wean, exit, move...) instead of only in the daily run.
+COLONY_REFRESH_TASKS_ON_EVENT = os.environ.get("COLONY_REFRESH_TASKS_ON_EVENT", "1") == "1"
 
 LOGGING = {
     "version": 1,

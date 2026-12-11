@@ -76,6 +76,14 @@ These need a lab-policy decision. Don't guess at them in code.
     - Fix: make these read-only or undeletable, emit `record.edited` from `save_model`, and limit admin to superusers.
 19. **Raw database errors reach users.** The API exception handler returns the `IntegrityError` text, which exposes constraint and column names. Return a fixed message and log the details on the server.
 
+## Hackathon step 1 (frontend login, cage-page filters): security review, 2026-12-11
+
+No critical or high findings. Fixed in step 1: login attempts are rate-limited per client IP (`COLONY_LOGIN_RATE`, default 10/min; set `DJANGO_NUM_PROXIES` behind a load balancer), and failed logins are logged to `colony.auth` without the password. Still open:
+
+20. **Barcode filters can match two labs.** `?barcode=` on cages and `?cage=` on matings, litters, and tasks return matches from every lab the user belongs to when `?lab=` is omitted. The frontend always sends `lab`. Fix: require `lab` with these filters, or document it.
+21. **Login throttle is per IP only.** Add a per-username limit (or django-axes, or a WAF rule) before production, so one password can't be sprayed across accounts from many IPs.
+22. **Task re-sync after workflows writes Task rows outside services**, the same exception as item 6 (`rules._refresh_after_workflow`).
+
 ## Fixed in Phase 0
 
 - **Paternity:** a litter born less than `gestation_days` after pairing is flagged `paternity_uncertain`. Its pups wean without a sire or inferred genotypes, with pending genotype rows at every locus the known parents carry, until someone runs `services.confirm_paternity` (limits in item 11). The flag is read-only in admin. A "can't be produced by its parents" warning on such a pup names a different father as the likely cause.
