@@ -2,6 +2,35 @@
 
 Each phase lists the agents involved, a prompt to paste into Claude Code, and when it's done.
 
+## Hackathon plan (Scripps AI x Science, Dec 11–14, 2026)
+
+Demo on Monday, Dec 14, 9:30am. Build thin, working versions of each feature, joined by one story, rather than finishing any single phase. Everything runs locally on synthetic data (`seed_demo`, extended as needed); AWS hosting waits until after the hackathon. The assistants call Claude through Bedrock with the hackathon AWS profile.
+
+The demo story:
+
+1. A researcher wants to test compound X in heart-specific knockout mice.
+2. **Line Explorer** shows where Myh6-cre is active (tissues, ages, known caveats), with MGI and PubMed citations.
+3. **Strain Finder** shows which repositories hold the line and that the colony already has it.
+4. **PK assistant** summarizes published mouse pharmacokinetics and doses for compound X, every number cited.
+5. **Cohort builder** picks 12 eligible mice from the colony and randomizes them into dose groups.
+6. **Experiment log** records dosing, tissues collected at 4 h and 24 h, and the freezer box each sample went into.
+7. The **task dashboard** and **cage page** show it's a working colony manager underneath.
+
+Build order (each step: build, test-engineer, the matching reviewer, then a demo check in the browser):
+
+| # | Slice | Agents |
+|---|---|---|
+| 1 | Frontend scaffold, login, task dashboard, cage page (Phase 2, first screens only) | frontend-builder, test-engineer |
+| 2 | External sources: MGI (alleles, recombinase activity), PubMed/Europe PMC, IMSR; recorded fixtures | external-data, security-reviewer |
+| 3 | Assistant core on Bedrock + Line Explorer | assistant-builder, frontend-builder, security-reviewer |
+| 4 | Strain Finder (IMSR, JAX, vendor link-outs; "already in colony" check; wish list) | external-data, assistant-builder, frontend-builder |
+| 5 | Experiments add-on models: experiment, group, assignment, dosing, timepoint, sample, storage | main session, study-design-reviewer, colony-domain-reviewer |
+| 6 | Cohort builder + experiment log screens | frontend-builder, study-design-reviewer |
+| 7 | PK assistant (PubChem, ChEMBL, PubMed) and dose-group drafts | external-data, assistant-builder, pharmacology-reviewer |
+| 8 | Demo seed data for the story, rehearsal, slides | main session |
+
+Cut from the bottom if time runs short; steps 1, 3, 5 and 6 are the minimum demo.
+
 ## Phase 0: bring the backbone up (day 1)
 
 Agents: main session, test-engineer, colony-domain-reviewer
@@ -49,5 +78,29 @@ Build these as add-ons that call Claude through Amazon Bedrock in your AWS accou
 - Import-mapping assistant: drafts mapping.yaml from a messy export for a person to approve.
 - Colony assistant: answers questions ("which cages need weaning this week?", "how many breeders for 10 fl/fl;Cre+ males by March?") through read-only API tools, and drafts workflow actions for a person to confirm.
 - Gel genotype caller: reads a gel photo with lane labels and proposes genotype calls with a confidence for a person to accept.
+- **Strain Finder** (`addons/strain_finder/`): searches IMSR (findmice.org), JAX, MGI, and repository catalogs (MMRRC, and Charles River as link-outs unless it offers permitted machine access) for available lines. Returns strain name, stock number, repository, availability (live, cryopreserved, rederivation), and a link. Checks whether the colony already has the line; "add to wish list" is confirmed by a person.
+- **Line Explorer** (`addons/line_explorer/`): for a line or allele, reports where the construct is expressed or active (MGI recombinase activity and expression data), by tissue and age, with known caveats (ectopic or leaky activity, germline deletion, mosaicism) and key papers from PubMed and Europe PMC. Every claim carries an MGI ID or PMID.
+
+Agents: assistant-builder (assistants), external-data (source clients), frontend-builder (screens), security-reviewer (what leaves the app), test-engineer.
+
+> Build addons/external_sources/ with clients for MGI, PubMed/Europe PMC, and IMSR, checking each source's terms of use first and recording fixtures. Then build addons/assistant_core/ (Bedrock tool loop with citation validation) and the Line Explorer on top of it, then the Strain Finder. Have security-reviewer review what each request sends out.
+
+Done when: a question about a real public line returns a cited answer, an invented citation in a mocked model response is stripped, and no test calls a live site.
+
+## Phase 6: experiments, cohorts, and samples
+
+An add-on (`addons/experiments/`) for in vivo studies, starting with small-molecule dosing. Species-agnostic, like the rest of the app.
+
+- **PK assistant** (`addons/pk_assistant/`): for a compound, summarizes published pharmacokinetics (half-life, Cmax, Tmax, bioavailability, clearance), doses, routes, vehicles, and reported toxicity, with species, strain, sex, and route attached to every number and a citation (PMID, PubChem CID, ChEMBL ID). Drafts dose groups for a person to confirm against the IACUC protocol; maximum dose volume per route comes from `ColonyPolicy`.
+- **Cohort builder:** finds eligible mice (strain, genotype, sex, age on the start date, protocol; excludes breeders and mice already in a study), estimates group size with stated assumptions, and randomizes with a recorded seed, balancing by sex, litter, weight, or cage. Assignment goes through a service and emits events, so each mouse's timeline shows the study.
+- **Experiment log:** experiment > groups (treatment, dose, units, route, vehicle, schedule; optional blinded group codes) > mice > dosing events (dose given, time, person) > weights and observations.
+- **Samples and storage:** timepoints computed from the recorded dose time; samples (tissue, collection time, preservation such as snap-frozen, fixed, RNAlater) with unique IDs and barcodes; storage locations (freezer > rack > box > position, one sample per position); moves and use-ups are events. Data files (plasma levels, images, sheets) attach to samples or mice and are stored in S3 later.
+- **Reporting:** an ARRIVE-style export (groups and n, randomization, blinding, exclusions with reasons, humane endpoints).
+
+Agents: main session (models and services), assistant-builder and external-data (PK assistant), frontend-builder, study-design-reviewer, pharmacology-reviewer, colony-domain-reviewer, test-engineer.
+
+> Build addons/experiments/ with models and services for experiments, groups, assignments, dosing events, timepoints, samples, and storage positions, all through services with events and tests. Then the cohort builder endpoint and screens, then the PK assistant. Have study-design-reviewer review the experiments add-on and pharmacology-reviewer review the PK assistant and dose planning.
+
+Done when: a cohort can be built, randomized reproducibly, dosed, and sampled, and every sample traces back to its mouse, dose, and timepoint and forward to its storage position.
 
 Check Scripps Policy 708 on acceptable AI use before any of these touch real colony data: https://scrippsresearch.sharepoint.com/sites/adminguide

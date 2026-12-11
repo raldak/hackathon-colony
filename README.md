@@ -78,7 +78,7 @@ Add-ons can also define their own models (cryopreservation, experiments, surgeri
 
 ## Working on it with Claude Code
 
-`CLAUDE.md` holds the rules every session follows. `.claude/agents/` defines six subagents (domain reviewer, test engineer, security reviewer, AWS infrastructure, frontend, data importer). `.claude/settings.json` blocks deploys, pushes, and reading `.env`, and re-runs the genetics tests after any edit to `colony_core/`. Start with Phase 0 in `docs/roadmap.md`.
+`CLAUDE.md` holds the rules every session follows. `.claude/agents/` defines ten subagents (domain reviewer, test engineer, security reviewer, AWS infrastructure, frontend, data importer, assistant builder, external data, pharmacology reviewer, study-design reviewer). `.claude/settings.json` blocks deploys, pushes, and reading `.env`, and re-runs the genetics tests after any edit to `colony_core/`. Phase 0 is done; for the hackathon, follow the "Hackathon plan" at the top of `docs/roadmap.md`.
 
 ## Status
 
