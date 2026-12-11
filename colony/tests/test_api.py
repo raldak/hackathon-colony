@@ -36,6 +36,27 @@ class ApiTests(APITestCase):
         self.assertEqual(pups.status_code, 201, pups.content)
         self.assertEqual(len(pups.data), 5)
 
+    def test_male_rotates_between_breeding_cages(self):
+        self.client.force_authenticate(self.member)
+        new = lambda sex: self.client.post("/api/mice/", {"sex": sex, "dob": self.day(100)}, format="json").data["uid"]  # noqa: E731
+        stud, dam_a, dam_b = new("M"), new("F"), new("F")
+        a = self.client.post("/api/matings/", {"sire": stud, "dams": [dam_a], "setup_date": self.day(40)},
+                             format="json")
+        b = self.client.post("/api/matings/", {"dams": [dam_b], "setup_date": self.day(40)}, format="json")
+        self.assertEqual(b.status_code, 201, b.content)
+        self.assertEqual(b.data["current_sires"], [])
+        moved = self.client.post(f"/api/matings/{b.data['id']}/add-sire/", {"sire": stud, "on": self.day(30)},
+                                 format="json")
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(moved.data["current_sires"], [stud])
+        a_now = self.client.get(f"/api/matings/{a.data['id']}/").data
+        self.assertEqual((a_now["status"], a_now["current_sires"], a_now["sires"]), ("active", [], [stud]))
+        out = self.client.post(f"/api/matings/{b.data['id']}/remove-sire/", {"on": self.day(1)}, format="json")
+        self.assertEqual(out.status_code, 200, out.content)
+        self.assertEqual(out.data["current_sires"], [])
+        again = self.client.post(f"/api/matings/{b.data['id']}/remove-sire/", {}, format="json")
+        self.assertEqual(again.status_code, 400)
+
     def test_viewer_is_read_only(self):
         self.client.force_authenticate(self.viewer)
         self.assertEqual(self.client.get("/api/mice/").status_code, 200)

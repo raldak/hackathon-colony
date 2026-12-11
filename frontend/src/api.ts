@@ -63,6 +63,7 @@ export type Mating = {
   setup_date: string
   purpose: string
   sires: string[]
+  current_sires: string[]
   dams: string[]
 }
 
@@ -71,6 +72,8 @@ export type Litter = {
   code: string
   mating: number
   dam_uid: string | null
+  sire_uid: string | null
+  paternity_uncertain: boolean
   birth_date: string
   age_days: number
   born_total: number

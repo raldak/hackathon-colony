@@ -29,6 +29,7 @@ from colony.api import LabScoped, router
 from colony.events import emit
 from colony.models import Membership
 
+from .analyze import PAIR_EDITABLE
 from .commit import commit_batch, run_analysis
 from .models import ImportBatch
 from .reader import read_workbook
@@ -149,8 +150,18 @@ def apply_decision(batch: ImportBatch, d: dict, analysis: dict) -> None:
         elif d["action"] in ("skip", "unskip"):
             decision["skip"] = d["action"] == "skip"
         else:
+            if d["key"].startswith("pair:"):
+                raw = d.get("edits") or {}
+                if not isinstance(raw, dict) or set(raw) - PAIR_EDITABLE:
+                    raise ValidationError({"edits": f"a pair row can change: {', '.join(sorted(PAIR_EDITABLE))}"})
+                decision["edits"] = {**decision.get("edits", {}),
+                                     **{k: _short_text(v, 30, k) for k, v in raw.items()}}
+                decisions[d["key"]] = decision
+                batch.settings, batch.decisions = settings, decisions
+                batch.save(update_fields=["settings", "decisions", "updated_at"])
+                return
             if not d["key"].startswith("mouse:"):
-                raise ValidationError({"edits": "only mouse rows can be edited"})
+                raise ValidationError({"edits": "only mouse and pair rows can be edited"})
             edits = _clean_edits(d.get("edits") or {}, analysis)
             merged = dict(decision.get("edits", {}))
             for name, value in edits.items():

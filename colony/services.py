@@ -333,7 +333,7 @@ def _possible_parents(mouse: Mouse) -> tuple[list[Mouse], list[Mouse]]:
     dams = [mouse.dam] if mouse.dam_id else []
     if mouse.litter_id:
         mating = mouse.litter.mating
-        sires = sires or mating.breeders(SIRE)
+        sires = sires or ([mouse.litter.sire] if mouse.litter.sire_id else mating.breeders(SIRE))
         dams = dams or mating.breeders(DAM)
     return sires, dams
 
@@ -425,9 +425,10 @@ def _cross_genotypes(mouse: Mouse, loci: list[Locus]) -> dict[str, str]:
     return known
 
 
-def predict_offspring(mating: Mating, dam: Mouse | None = None) -> tuple[genetics.CrossResult | None, list[str]]:
-    """Expected offspring of the mating's sire and a dam; returns (result or None, notes)."""
-    sires = mating.breeders(SIRE)
+def predict_offspring(mating: Mating, dam: Mouse | None = None,
+                      sire: Mouse | None = None) -> tuple[genetics.CrossResult | None, list[str]]:
+    """Expected offspring of a sire (given, in the cage now, or the only one) and a dam; (result or None, notes)."""
+    sires = [sire] if sire is not None else (mating.current(SIRE) or mating.breeders(SIRE))
     dams = [dam] if dam is not None else mating.breeders(DAM)
     if len(sires) != 1 or not dams:
         return None, ["prediction needs exactly one sire and at least one dam"]
@@ -444,28 +445,30 @@ def predict_offspring(mating: Mating, dam: Mouse | None = None) -> tuple[genetic
 
 # ── breeding ────────────────────────────────────────────────────────────────
 
-def _default_line(sire: Mouse, dams: list[Mouse]):
+def _default_line(sire: Mouse | None, dams: list[Mouse]):
     """Pups belong to the engineered parent's line, not to the inbred partner's."""
-    for mouse in [sire, *dams]:
+    parents = [m for m in [sire, *dams] if m is not None]
+    for mouse in parents:
         if mouse.strain and not mouse.strain.is_inbred:
             return mouse.strain
-    return sire.strain
+    return parents[0].strain if parents else None
 
 
 @transaction.atomic
-def setup_mating(lab: Lab, *, sire: Mouse, dams: list[Mouse], cage: Cage | None = None,
+def setup_mating(lab: Lab, *, sire: Mouse | None, dams: list[Mouse], cage: Cage | None = None,
                  setup_date: date | None = None, kind: str | None = None, strain_produced=None,
                  purpose: str = "", protocol=None, actor=None) -> Mating:
+    """A breeding cage: one or more dams, and a sire now or later (males are often rotated between cages)."""
     setup_date = setup_date or _today()
     dams = list(dams)
     if not dams:
         raise ColonyError("a mating needs at least one dam")
-    if len({d.pk for d in dams}) != len(dams) or sire.pk in {d.pk for d in dams}:
+    if len({d.pk for d in dams}) != len(dams) or (sire is not None and sire.pk in {d.pk for d in dams}):
         raise ColonyError("each breeder can appear only once in a mating")
     ensure_same_lab(lab, cage=cage, strain_produced=strain_produced, protocol=protocol)
     policy = lab.policy
     problems = []
-    for mouse, required in [(sire, MALE)] + [(d, FEMALE) for d in dams]:
+    for mouse, required in ([(sire, MALE)] if sire is not None else []) + [(d, FEMALE) for d in dams]:
         if mouse.lab_id != lab.pk:
             problems.append(f"{mouse}: belongs to another lab")
             continue
@@ -475,24 +478,103 @@ def setup_mating(lab: Lab, *, sire: Mouse, dams: list[Mouse], cage: Cage | None 
         problems += [f"{mouse}: {issue}" for issue in issues]
     if problems:
         raise ColonyError("; ".join(problems))
-    protocol = protocol or (cage.protocol if cage else None) or sire.protocol
+    first = sire or dams[0]
+    protocol = protocol or (cage.protocol if cage else None) or first.protocol
     if protocol is not None and protocol.is_expired(setup_date):
         raise ColonyError(f"protocol {protocol} has expired; renew it before setting up breeding")
     if cage is None:
         cage = create_cage(lab, kind=Cage.Kind.BREEDING, opened_on=setup_date, protocol=protocol,
-                           cost_center=sire.cage.cost_center if sire.cage else "", actor=actor)
+                           cost_center=first.cage.cost_center if first.cage else "", actor=actor)
     mating = Mating.objects.create(
         lab=lab, code=_fresh_id(lab, "mating", "MT-", Mating, "code", width=4), cage=cage,
         kind=kind or {1: Mating.Kind.PAIR, 2: Mating.Kind.TRIO}.get(len(dams), Mating.Kind.HAREM),
         setup_date=setup_date, strain_produced=strain_produced or _default_line(sire, dams), purpose=purpose)
-    for mouse, role in [(sire, SIRE)] + [(d, DAM) for d in dams]:
+    for mouse, role in ([(sire, SIRE)] if sire is not None else []) + [(d, DAM) for d in dams]:
         MatingMember.objects.create(mating=mating, mouse=mouse, role=role, joined_on=setup_date)
         move_mouse(mouse, cage, on=setup_date, actor=actor)
-    prediction, notes = predict_offspring(mating)
+    prediction, notes = predict_offspring(mating) if sire is not None else (None, ["no male in the cage yet"])
     emit("mating.setup", lab=lab, actor=actor, mating=mating, cage=cage, effective_date=setup_date, payload={
-        "sire": sire.uid, "dams": [d.uid for d in dams],
+        "sire": sire.uid if sire else None, "dams": [d.uid for d in dams],
         "expected": prediction.table() if prediction else None, "notes": notes})
     return mating
+
+
+@transaction.atomic
+def remove_sire(mating: Mating, *, on: date | None = None, to_cage: Cage | None = None, actor=None) -> Mouse:
+    """Take the male out of a breeding cage; the dams stay and the mating continues.
+
+    He goes to `to_cage`, or to a new holding cage when none is given.
+    """
+    mating = _locked(mating)
+    if mating.status != Mating.Status.ACTIVE:
+        raise ColonyError(f"mating {mating} has ended")
+    member = mating.members.select_for_update().filter(role=SIRE, left_on__isnull=True).first()
+    if member is None:
+        raise ColonyError(f"mating {mating} has no male in the cage")
+    on = on or _today()
+    if on < member.joined_on:
+        raise ColonyError(f"{member.mouse} joined {mating} on {member.joined_on}; he can't leave before that")
+    if on > _today():
+        raise ColonyError(f"{on} is in the future")
+    sire = member.mouse
+    member.left_on = on
+    member.save(update_fields=["left_on"])
+    if to_cage is None:
+        to_cage = create_cage(lab=mating.lab, kind=Cage.Kind.HOLDING, opened_on=on, rack=mating.cage.rack,
+                              protocol=mating.cage.protocol, cost_center=mating.cage.cost_center, actor=actor)
+    move_mouse(sire, to_cage, on=on, actor=actor)
+    emit("mating.sire_removed", lab=mating.lab, actor=actor, mating=mating, mouse=sire, cage=mating.cage,
+         effective_date=on, payload={"sire": sire.uid, "to": to_cage.barcode})
+    return sire
+
+
+@transaction.atomic
+def add_sire(mating: Mating, sire: Mouse, *, on: date | None = None, actor=None) -> Mating:
+    """Put a male into a breeding cage. If he's in another breeding cage, he leaves it the same day."""
+    mating = _locked(mating)
+    sire = _locked(sire)
+    if mating.status != Mating.Status.ACTIVE:
+        raise ColonyError(f"mating {mating} has ended")
+    ensure_same_lab(mating.lab, mouse=sire)
+    on = on or _today()
+    if on < mating.setup_date or on > _today():
+        raise ColonyError(f"{on} must be between the mating's setup ({mating.setup_date}) and today")
+    if mating.members.filter(role=SIRE, left_on__isnull=True).exists():
+        raise ColonyError(f"mating {mating} already has a male in the cage; take him out first")
+    current = MatingMember.objects.select_for_update().filter(mouse=sire, left_on__isnull=True).first()
+    if current is not None:
+        if current.role != SIRE:
+            raise ColonyError(f"{sire} is a dam in mating {current.mating}")
+        if on < current.joined_on:
+            raise ColonyError(f"{sire} joined {current.mating} on {current.joined_on}; move him after that")
+        current.left_on = on
+        current.save(update_fields=["left_on"])
+        emit("mating.sire_removed", lab=mating.lab, actor=actor, mating=current.mating, mouse=sire,
+             cage=current.mating.cage, effective_date=on, payload={"sire": sire.uid, "to": mating.cage.barcode})
+    problems = breeder_problems(sex=sire.sex, required_sex=MALE, alive=sire.status == ALIVE, dob=sire.dob, on=on,
+                                in_active_mating=False, policy=mating.lab.policy)
+    if problems:
+        raise ColonyError(f"{sire}: " + "; ".join(problems))
+    MatingMember.objects.create(mating=mating, mouse=sire, role=SIRE, joined_on=on)
+    move_mouse(sire, mating.cage, on=on, actor=actor)
+    emit("mating.sire_added", lab=mating.lab, actor=actor, mating=mating, mouse=sire, cage=mating.cage,
+         effective_date=on, payload={"sire": sire.uid, "from": current.mating.code if current else None})
+    return mating
+
+
+def sires_at_conception(mating: Mating, birth_date: date) -> list[tuple[Mouse, date]]:
+    """Males in the cage at any point in the conception window: (mouse, date he joined that stay).
+
+    Mouse gestation runs about 18.5 to 21 days, so the window is birth minus (gestation + 2)
+    to birth minus (gestation - 1), with the lab's gestation from its policy.
+    """
+    gestation = mating.lab.policy.gestation_days
+    start, end = birth_date - timedelta(days=gestation + 2), birth_date - timedelta(days=gestation - 1)
+    found: dict[int, tuple[Mouse, date]] = {}
+    for m in mating.members.filter(role=SIRE, joined_on__lte=end).select_related("mouse").order_by("joined_on"):
+        if m.left_on is None or m.left_on >= start:
+            found[m.mouse_id] = (m.mouse, m.joined_on)
+    return list(found.values())
 
 
 @transaction.atomic
@@ -535,17 +617,29 @@ def record_litter(mating: Mating, *, birth_date: date, born_total: int, born_ali
             raise ColonyError(f"{dam} already has litter {recent} born {recent.birth_date}, less than one "
                               f"gestation ({gestation} d) apart; check for a duplicate entry or the wrong dam")
     notes = []
-    paired_days = (birth_date - mating.setup_date).days
-    paternity_uncertain = paired_days < gestation
-    if paternity_uncertain:
-        notes.append(f"born {paired_days} d after pairing (gestation is ~{gestation} d): the dam may have been "
-                     "pregnant already; pups wean without a sire until paternity is confirmed")
+    candidates = sires_at_conception(mating, birth_date)
+    sire, paternity_uncertain = None, True
+    if len(candidates) > 1:
+        notes.append(f"{' and '.join(m.uid for m, _ in candidates)} were each in the cage around conception: "
+                     "pups wean without a sire until paternity is confirmed")
+    elif not candidates:
+        notes.append("no male was recorded in the cage around conception: pups wean without a sire until "
+                     "paternity is confirmed")
+    else:
+        candidate, joined = candidates[0]
+        together = (birth_date - max(joined, mating.setup_date)).days
+        if together < gestation:
+            notes.append(f"born {together} d after {candidate.uid} joined (gestation is ~{gestation} d): the dam "
+                         "may have been pregnant already; pups wean without a sire until paternity is confirmed")
+        else:
+            sire, paternity_uncertain = candidate, False
     litter = Litter.objects.create(
-        lab=lab, code=_fresh_id(lab, "litter", "L-", Litter, "code", width=4), mating=mating, dam=dam,
+        lab=lab, code=_fresh_id(lab, "litter", "L-", Litter, "code", width=4), mating=mating, dam=dam, sire=sire,
         birth_date=birth_date, born_total=born_total, born_alive=born_alive,
         paternity_uncertain=paternity_uncertain)
     emit("litter.recorded", lab=lab, actor=actor, mating=mating, litter=litter, cage=mating.cage, mouse=dam,
          effective_date=birth_date, payload={"born_total": born_total, "born_alive": born_alive,
+                                             "sire": sire.uid if sire else None,
                                              "paternity_uncertain": paternity_uncertain, "notes": notes})
     return litter
 
@@ -560,8 +654,8 @@ def confirm_paternity(litter: Litter, *, sire: Mouse, actor=None) -> Litter:
         raise ColonyError(f"litter {litter} has no paternity question to confirm")
     if sire.pk not in {m.pk for m in litter.mating.breeders(SIRE)}:
         raise ColonyError(f"{sire} is not a sire in mating {litter.mating}")
-    litter.paternity_uncertain = False
-    litter.save(update_fields=["paternity_uncertain", "updated_at"])
+    litter.paternity_uncertain, litter.sire = False, sire
+    litter.save(update_fields=["paternity_uncertain", "sire", "updated_at"])
     emit("litter.paternity_confirmed", lab=litter.lab, actor=actor, litter=litter, mating=litter.mating,
          mouse=sire, payload={"sire": sire.uid})
     return litter
@@ -622,7 +716,7 @@ def wean_litter(litter: Litter, *, males: int, females: int, weaned_on: date | N
         notes.append(f"weaned at P{age}, after the P{policy.wean_latest_age_days} limit")
 
     sires = mating.breeders(SIRE)
-    sire = sires[0] if len(sires) == 1 else None
+    sire = litter.sire
     dam = litter.dam
     strain = strain or mating.strain_produced or (sire.strain if sire else None)
     if litter.paternity_uncertain:
@@ -632,7 +726,7 @@ def wean_litter(litter: Litter, *, males: int, females: int, weaned_on: date | N
     else:
         generation = offspring_generation(_generation_of(sire), _generation_of(dam))
         generation_text = "" if generation is None or generation.inbred else str(generation)
-        prediction, prediction_notes = predict_offspring(mating, dam=dam)
+        prediction, prediction_notes = predict_offspring(mating, dam=dam, sire=sire)
         notes += prediction_notes
     loci = {locus.symbol: locus for locus in strain.loci.all()} if strain else {}
     if litter.paternity_uncertain:  # still queue genotyping at every locus the known parents carry

@@ -310,7 +310,7 @@ class MatingViewSet(LabScoped, viewsets.ModelViewSet):
         mice = Mouse.objects.filter(lab=lab)
         cage = get_object_or_404(Cage, lab=lab, barcode=d["cage"]) if d.get("cage") else None
         mating = services.setup_mating(
-            lab, sire=get_object_or_404(mice, uid=d["sire"]),
+            lab, sire=get_object_or_404(mice, uid=d["sire"]) if d.get("sire") else None,
             dams=[get_object_or_404(mice, uid=uid) for uid in d["dams"]], cage=cage,
             setup_date=d.get("setup_date"), kind=d.get("kind"), strain_produced=d.get("strain_produced"),
             purpose=d["purpose"], actor=request.user)
@@ -327,6 +327,26 @@ class MatingViewSet(LabScoped, viewsets.ModelViewSet):
                                         born_alive=d.get("born_alive"), dam=dam, actor=request.user)
         return Response(s.LitterSerializer(litter).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"], url_path="add-sire")
+    def add_sire(self, request, pk=None):
+        mating = self.get_object()
+        body = s.AddSireIn(data=request.data)
+        body.is_valid(raise_exception=True)
+        sire = get_object_or_404(Mouse, lab=mating.lab, uid=body.validated_data["sire"])
+        mating = services.add_sire(mating, sire, on=body.validated_data.get("on"), actor=request.user)
+        return Response(s.MatingSerializer(mating).data)
+
+    @action(detail=True, methods=["post"], url_path="remove-sire")
+    def remove_sire(self, request, pk=None):
+        mating = self.get_object()
+        body = s.RemoveSireIn(data=request.data)
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
+        to_cage = get_object_or_404(Cage, lab=mating.lab, barcode=d["to_cage"]) if d.get("to_cage") else None
+        services.remove_sire(mating, on=d.get("on"), to_cage=to_cage, actor=request.user)
+        mating.refresh_from_db()
+        return Response(s.MatingSerializer(mating).data)
+
     @action(detail=True, methods=["post"])
     def end(self, request, pk=None):
         mating = services.end_mating(self.get_object(), on=_date(request.data.get("on")), actor=request.user)
@@ -339,7 +359,7 @@ class MatingViewSet(LabScoped, viewsets.ModelViewSet):
 
 
 class LitterViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
-    queryset = Litter.objects.select_related("mating__cage", "dam")
+    queryset = Litter.objects.select_related("mating__cage", "dam", "sire")
     serializer_class = s.LitterSerializer
 
     def get_queryset(self):

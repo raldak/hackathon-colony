@@ -13,7 +13,7 @@ Kinds emitted by colony.services:
   cage.opened  cage.closed  mouse.added  mouse.moved  mouse.exited  mouse.weaned
   mouse.genotyped  genotype.inconsistent  mating.setup  mating.ended  litter.recorded
   litter.weaned  litter.lost  litter.paternity_confirmed  task.completed  task.dismissed
-  record.edited  mouse.imported  genotype.pending
+  record.edited  mouse.imported  genotype.pending  mating.sire_added  mating.sire_removed
   import.committed  import.decided  import.discarded (addons.importer)
 
 Imported exits (services.import_mouse) emit mouse.exited with payload imported=True and skip

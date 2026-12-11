@@ -80,17 +80,23 @@ class MouseSerializer(serializers.ModelSerializer):
 
 class MatingSerializer(serializers.ModelSerializer):
     sires = serializers.SerializerMethodField()
+    current_sires = serializers.SerializerMethodField()
     dams = serializers.SerializerMethodField()
     cage_barcode = serializers.CharField(source="cage.barcode", read_only=True)
 
     class Meta:
         model = Mating
         fields = ["id", "code", "cage", "cage_barcode", "kind", "status", "setup_date", "end_date",
-                  "strain_produced", "purpose", "plug_date", "notes", "sires", "dams"]
+                  "strain_produced", "purpose", "plug_date", "notes", "sires", "current_sires", "dams"]
         read_only_fields = ["code", "cage", "kind", "status", "setup_date", "end_date", "strain_produced"]
 
     def get_sires(self, mating):
-        return [m.mouse.uid for m in mating.members.all() if m.role == "sire"]
+        """Every male that has served in this cage, once each."""
+        return list(dict.fromkeys(m.mouse.uid for m in mating.members.all() if m.role == "sire"))
+
+    def get_current_sires(self, mating):
+        """The male in the cage now (empty while the dams are on their own)."""
+        return [m.mouse.uid for m in mating.members.all() if m.role == "sire" and m.left_on is None]
 
     def get_dams(self, mating):
         return [m.mouse.uid for m in mating.members.all() if m.role == "dam"]
@@ -99,10 +105,11 @@ class MatingSerializer(serializers.ModelSerializer):
 class LitterSerializer(serializers.ModelSerializer):
     age_days = serializers.IntegerField(read_only=True)
     dam_uid = serializers.CharField(source="dam.uid", read_only=True, default=None)
+    sire_uid = serializers.CharField(source="sire.uid", read_only=True, default=None)
 
     class Meta:
         model = Litter
-        fields = ["id", "code", "mating", "dam", "dam_uid", "birth_date", "age_days", "born_total", "born_alive",
+        fields = ["id", "code", "mating", "dam", "dam_uid", "sire_uid", "paternity_uncertain", "birth_date", "age_days", "born_total", "born_alive",
                   "status", "weaned_on", "weaned_count", "notes"]
         read_only_fields = fields
 
@@ -134,13 +141,25 @@ class EventSerializer(serializers.ModelSerializer):
 # ── workflow inputs ─────────────────────────────────────────────────────────
 
 class MatingIn(serializers.Serializer):
-    sire = serializers.CharField(help_text="Sire ID")
+    sire = serializers.CharField(required=False, allow_blank=True,
+                                 help_text="Sire ID; leave out for a breeding cage that gets its male later")
     dams = serializers.ListField(child=serializers.CharField(), min_length=1, help_text="Dam IDs")
     cage = serializers.CharField(required=False, help_text="Existing cage barcode; omit to open a breeding cage")
     setup_date = serializers.DateField(required=False)
     kind = serializers.ChoiceField(choices=Mating.Kind.choices, required=False)
     strain_produced = serializers.PrimaryKeyRelatedField(queryset=Strain.objects.all(), required=False)
     purpose = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class AddSireIn(serializers.Serializer):
+    sire = serializers.CharField(help_text="Male's ID; if he's in another breeding cage he leaves it that day")
+    on = serializers.DateField(required=False)
+
+
+class RemoveSireIn(serializers.Serializer):
+    on = serializers.DateField(required=False)
+    to_cage = serializers.CharField(required=False, allow_blank=True,
+                                    help_text="Cage barcode to move him to; blank opens a new holding cage")
 
 
 class LitterIn(serializers.Serializer):

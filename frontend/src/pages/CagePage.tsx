@@ -161,27 +161,64 @@ function NumberField({ label, value, onChange, min = 0 }: {
 // ── matings: record a litter ───────────────────────────────────────────────
 
 function MatingCard({ mating, canWrite }: { mating: Mating; canWrite: boolean }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<'' | 'litter' | 'out' | 'in'>('')
   const [birthDate, setBirthDate] = useState(today())
   const [total, setTotal] = useState(6)
   const [alive, setAlive] = useState(6)
   const [dam, setDam] = useState(mating.dams[0] ?? '')
-  const record = useWorkflow(`/api/matings/${mating.id}/litters/`, () => setOpen(false))
+  const [on, setOn] = useState(today())
+  const [toCage, setToCage] = useState('')
+  const [male, setMale] = useState('')
+  const close = () => setOpen('')
+  const record = useWorkflow(`/api/matings/${mating.id}/litters/`, close)
+  const takeOut = useWorkflow(`/api/matings/${mating.id}/remove-sire/`, close)
+  const putIn = useWorkflow(`/api/matings/${mating.id}/add-sire/`, close)
+  const maleNow = mating.current_sires[0]
+  const earlier = mating.sires.filter((uid) => uid !== maleNow)
   return (
     <div className="card">
       <div className="row spread">
         <div>
           <h2>Mating {mating.code}</h2>
           <p className="muted">
-            {mating.kind} · set up {mating.setup_date} · ♂ {mating.sires.join(', ')} × ♀ {mating.dams.join(', ')}
+            {mating.kind} · set up {mating.setup_date} · ♀ {mating.dams.join(', ')}
             {mating.purpose && ` · ${mating.purpose}`}
           </p>
+          <p>{maleNow ? <>♂ <strong>{maleNow}</strong> is in the cage</> : <>No male in the cage now</>}
+            {earlier.length > 0 && <span className="muted"> · earlier: {earlier.join(', ')}</span>}</p>
         </div>
-        {canWrite && !open && <button type="button" onClick={() => setOpen(true)}>Record litter</button>}
+        {canWrite && !open && (
+          <div className="row wrap">
+            <button type="button" onClick={() => setOpen('litter')}>Record litter</button>
+            {maleNow
+              ? <button type="button" className="secondary" onClick={() => setOpen('out')}>Take male out</button>
+              : <button type="button" className="secondary" onClick={() => setOpen('in')}>Put a male in</button>}
+          </div>
+        )}
       </div>
-      {open && (
+      {open === 'out' && (
+        <ActionPanel title={`Take ${maleNow} out of ${mating.code}`} submitLabel="Take him out"
+          onCancel={close} pending={takeOut.isPending} error={takeOut.error}
+          onSubmit={() => takeOut.mutate({ on, ...(toCage.trim() ? { to_cage: toCage.trim() } : {}) })}>
+          <p className="muted small">The females stay and the mating keeps going. Litters born about one gestation
+            after he leaves are marked "paternity uncertain" until you confirm the father.</p>
+          <label>Date<input type="date" value={on} max={today()} onChange={(e) => setOn(e.target.value)} required /></label>
+          <label>Move him to cage<input value={toCage} placeholder="blank: open a new holding cage"
+            onChange={(e) => setToCage(e.target.value)} /></label>
+        </ActionPanel>
+      )}
+      {open === 'in' && (
+        <ActionPanel title={`Put a male into ${mating.code}`} submitLabel="Put him in"
+          onCancel={close} pending={putIn.isPending} error={putIn.error}
+          onSubmit={() => putIn.mutate({ sire: male.trim(), on })}>
+          <p className="muted small">If he's in another breeding cage, he leaves it on this date; its females keep breeding.</p>
+          <label>Male ID<input value={male} onChange={(e) => setMale(e.target.value)} required /></label>
+          <label>Date<input type="date" value={on} max={today()} onChange={(e) => setOn(e.target.value)} required /></label>
+        </ActionPanel>
+      )}
+      {open === 'litter' && (
         <ActionPanel title={`Record a litter from ${mating.code}`} submitLabel="Record litter"
-          onCancel={() => setOpen(false)} pending={record.isPending} error={record.error}
+          onCancel={close} pending={record.isPending} error={record.error}
           onSubmit={() => record.mutate({ birth_date: birthDate, born_total: total, born_alive: alive,
             ...(mating.dams.length > 1 ? { dam } : {}) })}>
           <label>Birth date<input type="date" value={birthDate} max={today()}
@@ -217,6 +254,7 @@ function LitterCard({ litter, canWrite }: { litter: Litter; canWrite: boolean })
           <p className="muted">
             Born {litter.birth_date} · {litter.born_alive} alive of {litter.born_total}
             {litter.dam_uid && ` · dam ${litter.dam_uid}`}
+            {litter.sire_uid ? ` · sire ${litter.sire_uid}` : litter.paternity_uncertain ? ' · father not confirmed' : ''}
           </p>
         </div>
         {canWrite && !open && <button type="button" onClick={() => setOpen(true)}>Wean</button>}

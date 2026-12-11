@@ -171,25 +171,38 @@ def commit_batch(batch: ImportBatch, actor=None) -> dict:
                                          assayed_on=date.fromisoformat(assayed) if assayed else None, actor=actor)
                 genotype_count += 1
 
+    def breeder(uid):
+        return created.get(uid) or existing[uid]
+
     groups: dict[tuple[str, str], list[dict]] = {}
     for p in pairs:
         groups.setdefault((p["cage"], p["sire"]), []).append(p)
-    matings, litters = [], 0
-    for (barcode, sire_uid), members in groups.items():
+    cages_of_sire: dict[str, set] = {}
+    for barcode, sire_uid in groups:
+        cages_of_sire.setdefault(sire_uid, set()).add(barcode)
+    # Set up every breeding cage in date order. A male used in several cages joins each one on its
+    # pairing date (leaving the previous cage that day); the dams stay and keep breeding.
+    ordered = sorted(groups.items(), key=lambda g: min(p["setup_date"] for p in g[1]))
+    matings, mating_of, litters = [], {}, 0
+    for (barcode, sire_uid), members in ordered:
         setup = min(date.fromisoformat(p["setup_date"]) for p in members)
         dam_uids = list(dict.fromkeys(p["dam"] for p in members))   # a pair with several litters: one dam
+        rotating = len(cages_of_sire[sire_uid]) > 1
         mating = services.setup_mating(
-            lab, sire=created.get(sire_uid) or existing[sire_uid],
-            dams=[created.get(u) or existing[u] for u in dam_uids],
+            lab, sire=None if rotating else breeder(sire_uid), dams=[breeder(u) for u in dam_uids],
             cage=cages.get(barcode), setup_date=setup, purpose=members[0]["project"], actor=actor)
+        if rotating:
+            services.add_sire(mating, breeder(sire_uid), on=setup, actor=actor)
         matings.append(mating.code)
+        mating_of[(barcode, sire_uid)] = mating
+    # Litters last, so each one sees every male's comings and goings when it works out paternity.
+    for key, members in ordered:
         for p in members:
             plan = p.get("litter_plan")
             if not plan:
                 continue
-            dam = created.get(p["dam"]) or existing[p["dam"]]
-            litter = services.record_litter(mating, birth_date=date.fromisoformat(plan["birth_date"]),
-                                            born_total=plan["born"], dam=dam, actor=actor)
+            litter = services.record_litter(mating_of[key], birth_date=date.fromisoformat(plan["birth_date"]),
+                                            born_total=plan["born"], dam=breeder(p["dam"]), actor=actor)
             litters += 1
             if plan["weaned_on"]:
                 services.record_wean_history(

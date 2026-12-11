@@ -365,8 +365,15 @@ class Mating(Stamped):
         return self.code
 
     def breeders(self, role: str) -> list[Mouse]:
-        """Every mouse that has served in this role, including ones that have left."""
-        return [m.mouse for m in self.members.filter(role=role).select_related("mouse__strain")]
+        """Every mouse that has served in this role, including ones that have left (each listed once)."""
+        seen: dict[int, Mouse] = {}
+        for member in self.members.filter(role=role).select_related("mouse__strain").order_by("joined_on", "pk"):
+            seen.setdefault(member.mouse_id, member.mouse)
+        return list(seen.values())
+
+    def current(self, role: str) -> list[Mouse]:
+        """Breeders in this role who are in the cage now. A breeding cage may have no male at the moment."""
+        return [m.mouse for m in self.members.filter(role=role, left_on__isnull=True).select_related("mouse__strain")]
 
 
 class MatingMember(models.Model):
@@ -382,7 +389,7 @@ class MatingMember(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["mating", "mouse"], name="uniq_mating_member"),
+            # A male rotated between breeding cages can rejoin a mating later, so (mating, mouse) repeats;
             # the database itself guarantees a mouse is an active breeder in one mating at most
             models.UniqueConstraint(fields=["mouse"], condition=Q(left_on__isnull=True),
                                     name="one_active_mating_per_mouse"),
@@ -401,6 +408,8 @@ class Litter(Stamped):
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="litters")
     code = models.CharField(max_length=20)
     mating = models.ForeignKey(Mating, on_delete=models.PROTECT, related_name="litters")
+    sire = models.ForeignKey(Mouse, on_delete=models.PROTECT, null=True, blank=True, related_name="litters_sired",
+                             help_text="The male in the cage at conception; empty while paternity is uncertain")
     dam = models.ForeignKey(Mouse, on_delete=models.PROTECT, null=True, blank=True, related_name="litters_born",
                             help_text="Blank when a trio's dam is ambiguous")
     birth_date = models.DateField()

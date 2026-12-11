@@ -39,7 +39,7 @@ def mouse_row(project, cage, uid, sex, dob, mom, dad, gene, cre, status="", even
             notes, cage_full if cage_full is not None else cage]
 
 
-def build_workbook(extra_rows=(), comparison=True, cage_full_column=True) -> bytes:
+def build_workbook(extra_rows=(), comparison=True, cage_full_column=True, extra_pairs=()) -> bytes:
     wb = Workbook()
     log = wb.active
     log.title = "Genotyping Log"
@@ -84,6 +84,8 @@ def build_workbook(extra_rows=(), comparison=True, cage_full_column=True) -> byt
                   "Date\nWeaned", "# Pups\nWeaned", "# Males\n(weaned)", "# Females\n(weaned)", "Notes"])
     pairs.append(["P1", "BP-1", 101, "fl/+; Cre+", 103, "fl/+; Cre-", d(65), "Yes", d(40), 6, d(19), None,
                   "2 (M)", "4 (F)", None])
+    for extra in extra_pairs:
+        pairs.append(extra)
     pairs.append([])
     pairs.append(["Placeholders   —   1 pair"])
     pairs.append(["Project", "Breeding\nCage #", "MOM ID", "MOM Genotype\n(auto)", "DAD ID", "DAD Genotype\n(auto)",
@@ -243,6 +245,22 @@ class AnalyzeTests(TestCase):
         self.assertEqual(propose_genotype("+", "floxed")[:2], ("+/+", "confirm"))
         self.assertEqual(infer_locus_kind(["Tg", "+/+", "wt"], "Geneb1", ["Geneb1 (fl/+)"])[:2], ("transgene", False))
 
+    def test_male_in_two_cages_is_one_rotating_male(self):
+        # 103 sires BP-1 (paired 65 d ago), then moves to BP-3 with founder F2 (paired 30 d ago).
+        rotation = ["P1", "BP-3", "F2", "fl/+; Cre-", 103, "fl/+; Cre-", d(30), "Yes", d(5), 4, None, None]
+        self.parsed = read_workbook(build_workbook(extra_pairs=[rotation]), "colony.xlsx")
+        result = self.run_it()
+        pairs = {p["cage"]: p for p in result["pairs"]}
+        self.assertNotEqual(pairs["BP-3"]["level"], "history")
+        self.assertIn("rotating_sire", {i["code"] for i in pairs["BP-3"]["issues"]})
+        self.assertEqual(pairs["BP-1"]["sire_stay"], {"joined": d(65).isoformat(), "left": d(30).isoformat()})
+        self.assertEqual(self.mouse(result, "103")["breeding_cage"], "BP-3")      # he ends up in the last cage
+        # Edit BP-3's pairing date in review: he left BP-1 before BP-1's litter was conceived.
+        moved_early = self.run_it(decisions={
+            next(p["key"] for p in result["pairs"] if p["cage"] == "BP-3"): {"edits": {"date_paired": d(64).isoformat()}}})
+        bp1 = {p["cage"]: p for p in moved_early["pairs"]}["BP-1"]
+        self.assertIn("litter_paternity_unclear", {i["code"] for i in bp1["issues"]})
+
     def test_existing_mouse_is_an_error(self):
         result = self.run_it(existing_mice={"201"})
         self.assertIn("already_in_colony", self.codes(result, "201"))
@@ -330,6 +348,21 @@ class ImportApiTests(APITestCase):
         self.assertEqual(Cage.objects.get(lab=self.lab, barcode="A").status, "closed")   # only exited + breeder
         self.assertTrue(Event.objects.filter(lab=self.lab, kind="import.committed").exists())
         self.assertEqual(self.client.post(f"/api/imports/{batch_id}/commit/").status_code, 400)
+
+    def test_commit_rotating_male(self):
+        rotation = ["P1", "BP-3", "F2", "fl/+; Cre-", 103, "fl/+; Cre-", d(30), "Yes", d(5), 4, None, None]
+        batch_id = self.upload(content=build_workbook(extra_pairs=[rotation])).data["id"]
+        analysis = self.resolve_everything(batch_id, self.client.get(f"/api/imports/{batch_id}/").data["analysis"])
+        self.assertTrue(analysis["summary"]["ready"], analysis["summary"])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.post(f"/api/imports/{batch_id}/commit/").status_code, 200)
+        stud = Mouse.objects.get(lab=self.lab, uid="103")
+        self.assertEqual(stud.cage.barcode, "BP-3")
+        bp1, bp3 = (Mating.objects.get(lab=self.lab, cage__barcode=c) for c in ("BP-1", "BP-3"))
+        self.assertEqual((bp1.status, bp1.current("sire"), bp1.breeders("sire")), ("active", [], [stud]))
+        self.assertEqual(bp3.current("sire"), [stud])
+        self.assertEqual(Litter.objects.get(mating=bp1).sire, stud)     # conceived while he was in BP-1
+        self.assertEqual(Litter.objects.get(mating=bp3).sire, stud)
 
     def test_skipping_instead_of_fixing(self):
         batch_id = self.upload().data["id"]

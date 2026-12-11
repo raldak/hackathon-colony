@@ -50,6 +50,8 @@ PARENT_OPTIONS = [
     {"value": "wt_untagged", "label": "Untagged wild-type animals: don't link, count as wild type"},
     {"value": "placeholder", "label": "Unknown or a stand-in: don't link"},
 ]
+PAIR_EDITABLE = {"date_paired", "pups_dob", "pups_born", "date_weaned", "pups_weaned", "males_weaned",
+                 "females_weaned"}
 MOVE_WORDS = re.compile(r"\bmoved?\b|\bcage\b|combined|transfer", flags=re.IGNORECASE)
 
 
@@ -534,11 +536,14 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
 
     alive_after = {m["uid"] for m in mice if m["status"] in ("alive", "moved") and not m["skip"]}
     alive_after |= set(founders) - skipped_founders
-    pairs, used_in_mating, active_pairs = [], set(), {}
+    pairs, active_pairs = [], {}
+    dam_cage: dict[str, str] = {}          # a dam breeds in one cage; a male may rotate between cages
     for sheet in pair_sheets:
         for p in sheet["rows"]:
             key = f"pair:{sheet['name']}:{p['row']}"
             decision = decisions.get(key, {})
+            edits = {k: str(v) for k, v in decision.get("edits", {}).items() if k in PAIR_EDITABLE}
+            p = {**p, **edits}
             issues, reasons = [], []
             cage = p.get("breeding_cage", "")
             dam_raw, sire_raw = p.get("mom", ""), p.get("dad", "")
@@ -560,8 +565,8 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
                     reasons.append(f"{label} {uid} isn't being imported")
                 elif uid in uids_in_sheet and uid not in alive_after:
                     reasons.append(f"{label} {uid} isn't alive after import")
-                elif uid in used_in_mating and not (same_pair and same_pair["cage"] == cage):
-                    reasons.append(f"{label} {uid} is already in another pair")
+                elif label == "mother" and dam_cage.get(uid, cage) != cage:
+                    reasons.append(f"mother {uid} is already breeding in cage {dam_cage[uid]}")
             if dam_uid and sex_of.get(dam_uid) == "M":
                 issues.append({"code": "dam_is_male", "level": "error", "message": f"Mother {dam_uid} is recorded as male."})
             if sire_uid and sex_of.get(sire_uid) == "F":
@@ -602,7 +607,7 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
                                                   f"date {setup} (lab minimum {ctx.min_breeding_age_days}). "
                                                   "Check the dates."})
             if active:
-                used_in_mating.update({dam_uid, sire_uid})
+                dam_cage.setdefault(dam_uid, cage)
                 active_pairs.setdefault((dam_uid, sire_uid), {"cage": cage, "key": key})
                 if same_pair and same_pair["cage"] == cage:
                     issues.append({"code": "repeat_litter", "level": "ok",
@@ -679,6 +684,7 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
             item = {"key": key, "sheet": sheet["name"], "row": p["row"], "project": p.get("project", ""),
                     "cage": cage, "dam": dam_uid or dam_raw, "sire": sire_uid or sire_raw,
                     "wt_founders": wt_founders, "setup_date": setup.isoformat() if setup else None,
+                    "edits": edits,
                     "litter": litter, "litter_plan": litter_plan, "notes": p.get("notes", ""),
                     "issues": issues, "decision": decision, "skip": skip, "reason": "; ".join(reasons)}
             _mark_accepted(item)
@@ -686,6 +692,47 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
             pairs.append(item)
 
     active_pairs_list = [p for p in pairs if p["level"] not in ("history", "skipped")]
+
+    # A male listed in several breeding cages was moved between them: he joins each cage on its
+    # pairing date and leaves for the next one; he stays in the last.
+    by_sire: dict[str, list[dict]] = defaultdict(list)
+    for p in active_pairs_list:
+        by_sire[p["sire"]].append(p)
+    for sire, his in by_sire.items():
+        cages_in_order = []
+        for p in sorted(his, key=lambda p: (p["setup_date"] is None, p["setup_date"] or "", p["row"])):
+            if p["cage"] not in cages_in_order:
+                cages_in_order.append(p["cage"])
+        if len(cages_in_order) < 2:
+            continue
+        start_of = {c: min((p["setup_date"] for p in his if p["cage"] == c and p["setup_date"]), default=None)
+                    for c in cages_in_order}
+        stays = {}
+        for i, c in enumerate(cages_in_order):
+            nxt = cages_in_order[i + 1] if i + 1 < len(cages_in_order) else None
+            stays[c] = (start_of[c], start_of[nxt] if nxt else None)
+        route = " → ".join(f"{c} ({start_of[c] or 'no date'})" for c in cages_in_order)
+        same_day = len({d for d in start_of.values() if d}) < len([d for d in start_of.values() if d])
+        for p in his:
+            joined, left = stays[p["cage"]]
+            p["sire_stay"] = {"joined": joined, "left": left}
+            p["issues"].append({"code": "rotating_sire", "level": "confirm", "message": (
+                f"{sire} is the male in {len(cages_in_order)} breeding cages: {route}. Read as one male moved "
+                f"between them on the pairing dates; he ends up in {cages_in_order[-1]}, and the dams stay "
+                "behind and keep breeding. Edit the pairing dates if he moved on other days."
+                + (" Two cages have the same pairing date." if same_day else ""))})
+            plan_ = p.get("litter_plan")
+            if plan_ and joined:
+                birth = date.fromisoformat(plan_["birth_date"])
+                window = (birth - timedelta(days=ctx.gestation_days + 2), birth - timedelta(days=ctx.gestation_days - 1))
+                present = date.fromisoformat(joined) <= window[1] and (left is None or date.fromisoformat(left) >= window[0])
+                if not present:
+                    p["issues"].append({"code": "litter_paternity_unclear", "level": "confirm", "message": (
+                        f"By these dates {sire} wasn't in {p['cage']} when the litter born {birth} was conceived "
+                        f"(around {window[0]} to {window[1]}). The litter will be marked paternity uncertain; "
+                        "the pups keep the father the sheet gives them.")})
+            _mark_accepted(p)
+            p["level"] = level_of(p)
     breeders = {u for p in active_pairs_list for u in (p["dam"], p["sire"])}
 
     # ── founder rows, with genotypes from the sheet's text ──────────────────
@@ -740,12 +787,13 @@ def analyze(parsed: dict, settings: dict, decisions: dict, ctx: Context) -> dict
     for m in mice:
         if m["status"] in ("alive", "moved") and not m["skip"] and m["cage"] and m["uid"] not in breeders:
             occupancy[m["cage"]] += 1
-    breeder_cage = {}
-    for p in active_pairs_list:
-        for u in (p["dam"], p["sire"]):
-            if u not in breeder_cage and p["cage"]:
-                breeder_cage[u] = p["cage"]
-                occupancy[p["cage"]] += 1
+    breeder_cage = {}               # where each breeder lives after import (a rotated male: his last cage)
+    for p in sorted(active_pairs_list, key=lambda p: (p["setup_date"] is None, p["setup_date"] or "")):
+        if p["cage"]:
+            breeder_cage.setdefault(p["dam"], p["cage"])
+            breeder_cage[p["sire"]] = p["cage"]
+    for u, c in breeder_cage.items():
+        occupancy[c] += 1
     for p in active_pairs_list:
         if p["cage"] and occupancy[p["cage"]] > ctx.max_adults_per_cage:
             p["issues"].append({"code": "cage_over_capacity", "level": "error",
