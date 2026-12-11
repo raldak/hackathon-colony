@@ -3,6 +3,8 @@ import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-route
 import CageList from './pages/CageList'
 import CagePage from './pages/CagePage'
 import Dashboard from './pages/Dashboard'
+import ImportList from './pages/imports/ImportList'
+import ImportReview from './pages/imports/ImportReview'
 import Login from './pages/Login'
 import { useSession } from './session'
 
@@ -18,6 +20,8 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/cages" element={<CageList />} />
           <Route path="/cages/:barcode" element={<CagePage />} />
+          <Route path="/imports" element={<ImportList />} />
+          <Route path="/imports/:id" element={<ImportReview />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -34,6 +38,7 @@ function Header() {
       <nav aria-label="Main">
         <NavLink to="/" end>Tasks</NavLink>
         <NavLink to="/cages">Cages</NavLink>
+        <NavLink to="/imports">Import</NavLink>
       </nav>
       <CageJump />
       <div className="topbar-right">

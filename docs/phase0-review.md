@@ -96,3 +96,14 @@ No critical or high findings. Fixed in step 1: login attempts are rate-limited p
 - **Ordering:** API lists always have a stable order, and tasks have a unique tiebreaker.
 - **Database checks:** a litter's `weaned_count` can't exceed `born_alive`, and a mating's `end_date` can't be before its `setup_date`. Litter, Mating and Task have (lab, status) indexes.
 - **Wording:** the genotype task now says "1 mouse".
+
+## Importer security review (hackathon step 1b)
+
+Fixed in the importer commit: xlsx zip-bomb check plus read-only parsing (was High); Content-Length checked
+before the body is parsed; `decide` edits typed and length-capped; decide/discard lock the batch; decisions
+and discards emitted as `import.decided` / `import.discarded` events; uid and cage length checked before
+commit; reading an import needs the manager role; parsed rows cleared on commit or discard; defusedxml added.
+
+23. **Open: cap request bodies at the proxy/ALB** (about 11 MB for `/api/imports/`). The app-level check
+    trusts Content-Length; only the proxy stops slow or chunked uploads.
+24. **Open: imports left in review keep raw rows** until committed or discarded. Consider a purge after N days.

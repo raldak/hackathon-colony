@@ -13,7 +13,12 @@ Kinds emitted by colony.services:
   cage.opened  cage.closed  mouse.added  mouse.moved  mouse.exited  mouse.weaned
   mouse.genotyped  genotype.inconsistent  mating.setup  mating.ended  litter.recorded
   litter.weaned  litter.lost  litter.paternity_confirmed  task.completed  task.dismissed
-  record.edited
+  record.edited  mouse.imported  genotype.pending
+  import.committed  import.decided  import.discarded (addons.importer)
+
+Imported exits (services.import_mouse) emit mouse.exited with payload imported=True and skip
+record_exit's checks (cage occupancy, open tasks), because the animal left before the colony
+knew about it. Imported weans (record_wean_history) emit litter.weaned with imported=True.
 
 colony.rules subscribes to the workflow kinds in rules.REFRESH_ON and re-syncs
 tasks after commit, so a wean or exit clears its task without waiting for the

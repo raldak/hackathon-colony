@@ -136,6 +136,20 @@ function safeJson(text: string): unknown {
   }
 }
 
+// Multipart upload (the browser sets the boundary, so no Content-Type header here).
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() },
+    credentials: 'same-origin',
+    body: form,
+  })
+  const text = await response.text()
+  const body = text ? safeJson(text) : null
+  if (!response.ok) throw new ApiError(response.status, errorMessage(body, `Upload failed (${response.status})`))
+  return body as T
+}
+
 export function withParams(path: string, params: Record<string, string | number | undefined>): string {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {

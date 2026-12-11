@@ -36,6 +36,17 @@ npm run build      # static build in frontend/dist/
 
 Sign in with a Django user (for the demo, the one passed to `seed_demo`). Screens so far: the task dashboard, the active cage list, and the cage page (type or scan a cage barcode in the top bar) with record litter, wean, genotype, move, exit, and close-cage actions. The frontend uses session login at `/api/session/` and sends Django's CSRF token on every write.
 
+### Importing a spreadsheet
+
+The **Import** tab (manager role) takes a colony workbook (.xlsx) or .csv, such as a lab's genotyping log with a breeding-pair sheet. Nothing is written until a person has reviewed it:
+
+1. The reader finds the header rows and recognizes columns by name (Mouse ID, Sex, DOB, MOM/DAD ID, `<gene> Genotype`, Status, Event Date, Cage #, Breeding Cage #, Project, Notes). Merged Cage # cells are filled down, and stacked pair tables with title rows are read as one sheet.
+2. **Value checks**: each distinct value is interpreted once (for example `Cre+` → `Tg/?`, `fail` → pending re-genotyping, `Transferred` → moved between cages). Guesses are yellow until confirmed.
+3. **Rows**: every mouse, founder parent, and breeding pair is green (ready), yellow (confirm), or red (fix or skip), with the reason: duplicates, disagreements with another sheet, missing exit dates, parents of the wrong sex, genotypes the recorded parents can't produce, lost ear tags, and more. Rows can be edited in the import without changing the spreadsheet, confirmed one by one or by kind, or skipped.
+4. **Commit** writes everything in one transaction through `colony.services` (`import_mouse`, `record_genotype`, `mark_genotype_pending`, `setup_mating`, `record_litter`, `record_wean_history`, `close_cage`), so the normal checks and the audit trail apply. Cages left with no live mice are closed on their last exit date.
+
+Real exports belong in `imports/` (git-ignored); tests use synthetic workbooks only.
+
 ## Layout
 
 ```
@@ -54,6 +65,7 @@ colony/             Django app
   admin.py            Django admin configuration
   management/commands/  seed_demo, run_rules
 frontend/           React + TypeScript + Vite web interface (see Web interface above)
+addons/importer/    spreadsheet import with review (see Importing a spreadsheet)
 addons/example_addon/ template add-on: webhook notifications and a custom rule
 config/             settings (all from environment variables), URLs, health check
 .claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)

@@ -184,6 +184,105 @@ def add_mouse(lab: Lab, *, sex: str, dob: date | None = None, strain=None, gener
 
 
 @transaction.atomic
+def import_mouse(lab: Lab, *, uid: str, sex: str, dob: date | None = None, cage=None, sire=None, dam=None,
+                 strain=None, generation: str = "", ear_tag: str = "", extra: dict | None = None, notes: str = "",
+                 exit_status: str | None = None, exit_date: date | None = None, exit_reason: str = "",
+                 source: dict | None = None, actor=None) -> Mouse:
+    """Carry a mouse over from a legacy record, with its ID, parents, and (if it has left) its exit.
+
+    Unlike add_mouse this keeps the legacy ID and links recorded parents. A mouse that has already
+    exited skips the cage-capacity check, because historical cages held animals at different times.
+    `source` (file, sheet, row) goes into the event payload so every imported record traces back.
+    """
+    uid = str(uid).strip()
+    if not uid:
+        raise ColonyError("an imported mouse needs an ID")
+    if Mouse.objects.filter(lab=lab, uid=uid).exists():
+        raise ColonyError(f"mouse {uid} already exists")
+    if sex not in (MALE, FEMALE, Mouse.Sex.UNKNOWN):
+        raise ColonyError(f"mouse {uid}: sex must be M, F, or U")
+    ensure_same_lab(lab, strain=strain, cage=cage, sire=sire, dam=dam)
+    if sire is not None and sire.sex != MALE:
+        raise ColonyError(f"mouse {uid}: recorded father {sire} is not male")
+    if dam is not None and dam.sex != FEMALE:
+        raise ColonyError(f"mouse {uid}: recorded mother {dam} is not female")
+    if dob is not None and dob > _today():
+        raise ColonyError(f"mouse {uid}: date of birth {dob} is in the future")
+    if exit_status is not None:
+        if exit_status == ALIVE or exit_status not in Mouse.Status.values:
+            raise ColonyError(f"mouse {uid}: invalid exit status {exit_status!r}")
+        if exit_date is None:
+            raise ColonyError(f"mouse {uid}: an exit needs a date")
+        if dob is not None and exit_date < dob:
+            raise ColonyError(f"mouse {uid}: exit date {exit_date} is before birth {dob}")
+    elif cage is not None:
+        _ensure_room(cage, 1)
+    mouse = Mouse.objects.create(
+        lab=lab, uid=uid, sex=sex, dob=dob, strain=strain, generation=generation, cage=cage, sire=sire, dam=dam,
+        origin=Mouse.Origin.BRED, source="legacy import", ear_tag=ear_tag, notes=notes,
+        extra=clean_extra(lab, "mouse", extra))
+    emit("mouse.imported", lab=lab, actor=actor, mouse=mouse, cage=cage, effective_date=dob,
+         payload={"source": source or {}, "sire": sire.uid if sire else None, "dam": dam.uid if dam else None})
+    if exit_status is not None:
+        mouse.status, mouse.exit_date, mouse.exit_reason = exit_status, exit_date, exit_reason
+        mouse.save(update_fields=["status", "exit_date", "exit_reason", "updated_at"])
+        emit("mouse.exited", lab=lab, actor=actor, mouse=mouse, cage=cage, effective_date=exit_date,
+             payload={"status": exit_status, "reason": exit_reason, "imported": True})
+    return mouse
+
+
+@transaction.atomic
+def record_wean_history(litter: Litter, *, weaned_on: date, weaned_count: int | None = None,
+                        pups: list[Mouse] | None = None, actor=None) -> Litter:
+    """Mark a legacy litter weaned and link the pups that already exist as records.
+
+    wean_litter creates new pup records; an import already has them (with their own IDs),
+    so this only closes the litter and attaches the pups whose dam and birth date match.
+    """
+    litter = _locked(litter)
+    if litter.status != Litter.Status.NURSING:
+        raise ColonyError(f"litter {litter} is already {litter.status}")
+    if weaned_on < litter.birth_date:
+        raise ColonyError(f"litter {litter}: wean date {weaned_on} is before birth {litter.birth_date}")
+    if weaned_on > timezone.localdate():
+        raise ColonyError(f"litter {litter}: wean date {weaned_on} is in the future")
+    pups = list(pups or [])
+    for pup in pups:
+        if pup.lab_id != litter.lab_id or pup.dob != litter.birth_date or (
+                litter.dam_id and pup.dam_id not in (None, litter.dam_id)):
+            raise ColonyError(f"{pup} doesn't match litter {litter} (dam or birth date differ)")
+        if pup.litter_id not in (None, litter.pk):
+            raise ColonyError(f"{pup} already belongs to another litter")
+    count = weaned_count if weaned_count is not None else len(pups)
+    if len(pups) > count:
+        raise ColonyError(f"litter {litter}: {len(pups)} pups linked but only {count} weaned")
+    if count > litter.born_alive:
+        raise ColonyError(f"litter {litter}: {count} weaned, but only {litter.born_alive} born alive")
+    litter.status, litter.weaned_on, litter.weaned_count = Litter.Status.WEANED, weaned_on, count
+    litter.save(update_fields=["status", "weaned_on", "weaned_count", "updated_at"])
+    for pup in pups:
+        pup.litter = litter
+        pup.save(update_fields=["litter", "updated_at"])
+    emit("litter.weaned", lab=litter.lab, actor=actor, litter=litter, mating=litter.mating,
+         effective_date=weaned_on, payload={"count": count, "pups": [p.uid for p in pups], "imported": True})
+    return litter
+
+
+@transaction.atomic
+def mark_genotype_pending(mouse: Mouse, locus, *, reason: str = "", actor=None) -> Genotype:
+    """Record that a locus still needs a result (assay failed, re-tail requested). Never overwrites a result."""
+    locus = _locus(mouse.lab, locus)
+    existing = Genotype.objects.select_for_update().filter(mouse=mouse, locus=locus).first()
+    if existing is not None and existing.status != Genotype.Status.PENDING:
+        raise ColonyError(f"{mouse} already has a {existing.status} genotype at {locus.symbol}")
+    row, _ = Genotype.objects.update_or_create(
+        mouse=mouse, locus=locus, defaults={"value": "", "status": Genotype.Status.PENDING, "method": ""})
+    emit("genotype.pending", lab=mouse.lab, actor=actor, mouse=mouse,
+         payload={"locus": locus.symbol, "reason": reason})
+    return row
+
+
+@transaction.atomic
 def move_mouse(mouse: Mouse, to_cage: Cage, *, on: date | None = None, actor=None) -> Mouse:
     if mouse.status != ALIVE:
         raise ColonyError(f"{mouse} is not alive")
