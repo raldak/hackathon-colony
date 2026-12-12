@@ -538,3 +538,59 @@ a.button {
   text-decoration: none;
 }
 .narrow-page { max-width: 34rem; }
+
+/* Nav menus. Click to open, not hover: at a rack with gloves on, hover is not available. */
+.menu { position: relative; display: inline-block; }
+.menu-top {
+  background: none;
+  border: 0;
+  padding: .3rem .5rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.menu-top .caret { margin-left: .25rem; font-size: .7em; opacity: .7; }
+.menu-top.here, .menu.open .menu-top { background: var(--accent); color: #fff; }
+.menu-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + .3rem);
+  left: 0;
+  min-width: 15rem;
+  margin: 0;
+  padding: .25rem;
+  list-style: none;
+  background: var(--bg, #fff);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .12);
+}
+.menu-list a {
+  display: block;
+  padding: .4rem .55rem;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+.menu-list a:hover, .menu-list a:focus-visible { background: var(--line); }
+.menu-list a.active { font-weight: 600; }
+.menu-list small { display: block; font-size: .78rem; }
+
+/* Review screens: what was read, next to what you decide to record. */
+.read-table { width: 100%; border-collapse: collapse; }
+.read-table th, .read-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: .45rem .5rem;
+  border-bottom: 1px solid var(--line);
+}
+.read-table thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.read-table input[type="text"], .read-table input:not([type]) { width: 100%; }
+.read-table tr.has-problem, .card.has-problem { background: rgb(220 150 40 / .08); }
+.warn-list { margin: 0; padding-left: 1.1rem; color: var(--muted); }
+.plain { list-style: none; margin: 0; padding: 0; }
+.read-off { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: 0; }
+.read-off dt { color: var(--muted); font-size: .85rem; }
+.read-off dd { margin: 0; }
+.sticky-actions { position: sticky; bottom: 0; padding: .6rem 0; background: var(--bg, #fff); }

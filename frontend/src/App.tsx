@@ -2,6 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import CageList from './pages/cages/CageList'
 import AddCage from './pages/cages/AddCage'
+import SubmitGenotypes from './pages/intake/SubmitGenotypes'
+import CageCard from './pages/intake/CageCard'
+import Menu, { type MenuItem } from './Menu'
 import CagePage from './pages/CagePage'
 import Dashboard from './pages/Dashboard'
 import ImportList from './pages/imports/ImportList'
@@ -32,6 +35,8 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/cages" element={<CageList />} />
           <Route path="/cages/new" element={<AddCage />} />
+          <Route path="/cages/genotyping" element={<SubmitGenotypes />} />
+          <Route path="/cages/card" element={<CageCard />} />
           <Route path="/cages/:barcode" element={<CagePage />} />
           <Route path="/imports" element={<ImportList />} />
           <Route path="/imports/:id" element={<ImportReview />} />
@@ -72,6 +77,26 @@ function SiteFooter() {
   )
 }
 
+// Each top-level area says what you can do in it, so "submit genotyping results" is somewhere
+// you can find rather than something you have to already know is inside a cage.
+const CAGE_MENU: MenuItem[] = [
+  { to: '/cages', label: 'View cages', hint: 'Cards or a list' },
+  { to: '/cages/new', label: 'Add a cage' },
+  { to: '/cages/genotyping', label: 'Submit genotyping results', hint: 'A file, or a photo of a gel' },
+  { to: '/cages/card', label: 'Read a cage card', hint: 'Photograph it and check what it found' },
+  { to: '/imports', label: 'Import a spreadsheet', hint: 'Bring a colony in' },
+]
+
+const STUDY_MENU: MenuItem[] = [
+  { to: '/studies', label: 'View studies' },
+  { to: '/samples', label: 'Samples and freezers' },
+]
+
+const LINE_MENU: MenuItem[] = [
+  { to: '/strains', label: 'Strain finder', hint: 'What you have, and where to get the rest' },
+  { to: '/lines', label: 'Ask about a line', hint: 'Answers with their sources' },
+]
+
 function Header() {
   const { session, lab, setLabId, logout } = useSession()
   const species = lab?.species_info
@@ -81,12 +106,10 @@ function Header() {
       <Link to="/" className="brand">Colony</Link>
       <nav aria-label="Main">
         <NavLink to="/" end>Tasks</NavLink>
-        <NavLink to="/cages">Cages</NavLink>
-        <NavLink to="/imports">Import</NavLink>
-        <NavLink to="/studies">Studies</NavLink>
-        <NavLink to="/samples">Samples</NavLink>
-        {species?.line_explorer && <NavLink to="/lines">Lines</NavLink>}
-        <NavLink to="/strains">Strains</NavLink>
+        <Menu label="Cages" base="/cages" items={CAGE_MENU} />
+        <Menu label="Studies" base="/studies" items={STUDY_MENU} />
+        <Menu label="Lines" base="/strains"
+              items={species?.line_explorer ? LINE_MENU : LINE_MENU.filter((i) => i.to !== '/lines')} />
         <NavLink to="/pk">PK</NavLink>
       </nav>
       <CageJump />

@@ -185,6 +185,17 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
   return body as T
 }
 
+// Bundle the fields and the file for upload(). Blank fields are left out, so the server sees
+// "not given" rather than an empty string it has to interpret.
+export function uploadForm(fields: Record<string, string | number | undefined>, file: File): FormData {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== '') form.append(key, String(value))
+  }
+  form.append('file', file)
+  return form
+}
+
 export function withParams(path: string, params: Record<string, string | number | undefined>): string {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -560,4 +571,111 @@ export type SiteInfo = {
   contact_email: string
   it_help: string
   ai_policy_url: string
+}
+
+
+// ── reading files and photographs (the intake add-on) ──────────────────────
+// Every one of these stops at a proposal. Nothing reaches the colony until a person applies it.
+
+export type Reading = {
+  id: number
+  kind: 'genotype_file' | 'gel_photo' | 'cage_card'
+  kind_label: string
+  status: 'review' | 'applied' | 'discarded'
+  filename: string
+  source: string
+  proposal: GenotypeProposal | GelProposal | CardProposal
+  result: { recorded?: Applied[]; moved?: Applied[]; skipped?: Skipped[]; cage?: string; opened?: boolean }
+  created_by_name: string | null
+  created_at: string
+  applied_at: string | null
+}
+
+export type Applied = { animal: string; locus?: string; value?: string; to?: string }
+export type Skipped = { animal: string; locus?: string; why: string }
+
+export type GenotypeRow = {
+  row: number
+  animal: string
+  assay: string
+  reported: string
+  meaning: string | null
+  date: string
+  mouse: number | null
+  mouse_uid: string | null
+  locus: number | null
+  locus_symbol: string | null
+  alleles: string[]
+  value: string
+  why: string
+  existing: { value: string; status: string } | null
+  problems: string[]
+  include: boolean
+}
+
+export type GenotypeProposal = {
+  shape: string
+  animal_column: string
+  assays: string[]
+  problems: string[]
+  rows: GenotypeRow[]
+}
+
+export type Band = { size_bp?: string; position: string; intensity: string }
+
+export type GelRow = {
+  lane: number
+  role: string
+  label: string
+  bands: Band[]
+  confidence: string
+  problem: string
+  mouse: number | null
+  mouse_uid: string | null
+  locus: number | null
+  locus_symbol: string | null
+  alleles: string[]
+  value: string
+  problems: string[]
+  include: boolean
+}
+
+export type GelProposal = {
+  overall: string
+  ladder_lane: number
+  unreadable: string[]
+  note: string
+  locus: number | null
+  locus_symbol: string | null
+  rows: GelRow[]
+}
+
+export type CardAnimal = {
+  id: string
+  sex: 'M' | 'F' | 'U'
+  date_of_birth: string
+  genotype: string
+  notes: string
+  read_from: string
+  confidence: string
+  mouse: number | null
+  mouse_uid: string | null
+  current_cage: string | null
+  problems: string[]
+  include: boolean
+}
+
+export type CardProposal = {
+  cage_barcode: string
+  cage: number | null
+  cage_exists: boolean
+  protocol: string
+  principal_investigator: string
+  line: string
+  kind: string
+  date_of_birth: string
+  other_text: string
+  unreadable: string[]
+  notes: string[]
+  animals: CardAnimal[]
 }

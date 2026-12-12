@@ -1,5 +1,6 @@
-// The front page. Organised as: what it is → what is inside it → the rule it runs by → where to
-// go next. Aesthetics come later; this is about a reader finding the thing they came for.
+// The front page: what it is → what is inside it → the rule it runs by. The footer carries the
+// reading links, so they do not need a section of their own. Aesthetics come later; this is about
+// a reader finding the thing they came for.
 
 import { Link } from 'react-router-dom'
 
@@ -10,7 +11,9 @@ const PARTS = [
     body: 'The part you open every morning.',
     tabs: [
       ['Tasks', 'weaning, genotyping and breeder work as it comes due'],
-      ['Cages', 'cages, animals, matings, litters and genotypes — scan a cage card to open it'],
+      ['Cages', 'cages, animals, matings, litters and genotypes — as cards or as a list'],
+      ['Genotyping results', 'a file from Transnetyx or a core, or a photo of a gel you ran'],
+      ['Cage cards', 'photograph the card and check what it read before anything moves'],
       ['Import', 'bring your current spreadsheet in, reviewed before anything is written'],
     ],
   },
@@ -20,6 +23,7 @@ const PARTS = [
     tabs: [
       ['Studies', 'groups, timepoints, and a cohort randomized with a recorded seed'],
       ['Samples', 'collections stored by clicking a free square in a box'],
+      ['Freezers', 'shared between workspaces, so one box can hold two species'],
     ],
   },
   {
@@ -31,13 +35,6 @@ const PARTS = [
       ['PK', 'published doses and pharmacokinetics, each number cited'],
     ],
   },
-]
-
-const NEXT = [
-  ['/resources', 'How to use it', 'Each part, in the order you actually do things.'],
-  ['/about', 'About', 'What it is for, how it is built, and what it deliberately does not do.'],
-  ['/help', 'Report a problem', 'Something broken or confusing? No account needed.'],
-  ['/contact', 'Contact', 'Who to ask, depending on what you need.'],
 ]
 
 export default function Home() {
@@ -93,18 +90,6 @@ export default function Home() {
           works on mice but not rats sees only the mouse workspace. Each one has its own colour, so
           you can tell at a glance which colony you are looking at, and its own husbandry defaults.
         </p>
-      </section>
-
-      <section>
-        <h2 className="section-head">Where to go next</h2>
-        <ul className="plain next-links">
-          {NEXT.map(([to, title, what]) => (
-            <li key={to}>
-              <Link to={to}><strong>{title}</strong></Link>
-              <span className="muted"> — {what}</span>
-            </li>
-          ))}
-        </ul>
       </section>
     </>
   )
