@@ -171,6 +171,10 @@ COLONY_EXTERNAL_USER_AGENT = os.environ.get("COLONY_EXTERNAL_USER_AGENT", "colon
 # In-app assistants (addons/assistant_core): Claude on Amazon Bedrock. Credentials come from the
 # environment (AWS_PROFILE locally, the instance or task role on AWS), never from settings.
 # This account can call the Claude 4.6 models; the Anthropic SDK is pinned below 2.0 for them.
+# Tests must never touch the shared cache below: config.testing.Runner swaps in an in-memory one
+# for the duration of a run, because tests call cache.clear() and the file cache is real.
+TEST_RUNNER = "config.testing.Runner"
+
 # The assistants cache their answers, and a PK lookup costs two to four minutes of model time.
 # Django's default cache is per-process memory, so every restart threw that away and each worker
 # kept its own copy. A file-backed cache survives a restart and is shared across workers, which is
