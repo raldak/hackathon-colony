@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from colony.models import Lab, Locus, Membership
+from colony.models import Lab, Locus, Membership, Mouse
 
 
 class ApiTests(APITestCase):
@@ -78,3 +78,26 @@ class ApiTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data["p_target"]["fraction"], "1/8")
         self.assertGreater(response.data["litters_needed"], 0)
+
+
+class PageSizeTests(APITestCase):
+    """A print sheet asks for every animal; an attacker asks for a hundred thousand."""
+
+    def setUp(self):
+        self.lab = Lab.objects.create(name="Paging lab")
+        self.user = get_user_model().objects.create_user("pager", password="pw-for-tests")
+        Membership.objects.create(lab=self.lab, user=self.user, role="viewer")
+        self.client.force_login(self.user)
+        for i in range(12):
+            Mouse.objects.create(lab=self.lab, uid=f"PAGE-{i:03d}", sex="F")
+
+    def test_a_bigger_page_can_be_asked_for(self):
+        body = self.client.get(f"/api/mice/?lab={self.lab.pk}&page_size=5").json()
+        self.assertEqual(len(body["results"]), 5)
+        self.assertEqual(body["count"], 12)
+
+    def test_the_page_size_is_capped(self):
+        """Without a ceiling this is a way to serialize an entire colony on demand."""
+        response = self.client.get(f"/api/mice/?lab={self.lab.pk}&page_size=100000")
+        self.assertEqual(response.status_code, 200)
+        self.assertLessEqual(len(response.json()["results"]), 1000)

@@ -364,3 +364,88 @@ class Sample(Stamped):
         if self.dose_id is None:
             return None
         return (self.collected_at - self.dose.given_at).total_seconds() / 60
+
+
+class HistologyPrep(Stamped):
+    """A sample on its way to a slide.
+
+    Separate from Sample on purpose. Most samples never see a microtome, and the ones that do carry
+    a second life of their own: hours in fixative, a cassette, a block, a list of stains. Hanging
+    all of that on Sample would put eight blank columns on every tube of plasma in the lab.
+
+    One prep per sample. A sample split into two cassettes is two samples — that is also how the
+    freezer and the slide drawer see it, so the records agree.
+
+    The timestamps are what a pathologist asks about first: tissue left too long in formalin masks
+    antigens, and nothing recovers that afterwards. The app records the clock; it does not tell
+    anyone what the right window is, because that depends on the stain and the antibody.
+    """
+
+    class Stage(models.TextChoices):
+        IN_FIXATIVE = "in_fixative", "In fixative"
+        PROCESSING = "processing", "Processing"
+        EMBEDDED = "embedded", "Embedded in a block"
+        SECTIONED = "sectioned", "Sectioned"
+        STAINED = "stained", "Stained"
+
+    class Fixative(models.TextChoices):
+        NBF = "nbf", "10% neutral buffered formalin"
+        PFA = "pfa", "4% paraformaldehyde"
+        BOUIN = "bouin", "Bouin's"
+        ZINC = "zinc", "Zinc formalin"
+        ETHANOL = "ethanol", "70% ethanol"
+        OTHER = "other", "Other"
+
+    class Medium(models.TextChoices):
+        PARAFFIN = "paraffin", "Paraffin (FFPE)"
+        OCT = "oct", "OCT, frozen section"
+        RESIN = "resin", "Resin"
+        NONE = "none", "Not embedded yet"
+
+    sample = models.OneToOneField(Sample, on_delete=models.PROTECT, related_name="histology")
+    stage = models.CharField(max_length=12, choices=Stage.choices, default=Stage.IN_FIXATIVE)
+    fixative = models.CharField(max_length=10, choices=Fixative.choices, default=Fixative.NBF)
+    fixative_other = models.CharField(max_length=60, blank=True,
+                                      help_text="Named when the fixative is 'Other'")
+    into_fixative_at = models.DateTimeField(help_text="When the tissue went into fixative")
+    out_of_fixative_at = models.DateTimeField(null=True, blank=True,
+                                              help_text="When it came out, into alcohol or buffer")
+    medium = models.CharField(max_length=10, choices=Medium.choices, default=Medium.NONE)
+    cassette = models.CharField(max_length=30, blank=True, help_text="Cassette label")
+    block = models.CharField(max_length=30, blank=True, help_text="Block number, once embedded")
+    orientation = models.CharField(max_length=60, blank=True,
+                                   help_text="How it was laid in the cassette, e.g. 'cut face down'")
+    stains = models.CharField(max_length=200, blank=True,
+                              help_text="Comma separated, e.g. H&E, Masson's trichrome")
+    sections_cut = models.PositiveSmallIntegerField(null=True, blank=True)
+    section_microns = models.FloatField(null=True, blank=True)
+    requested_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-into_fixative_at", "pk"]
+        verbose_name = "histology prep"
+        verbose_name_plural = "histology preps"
+        indexes = [models.Index(fields=["stage"])]
+
+    def __str__(self):
+        return f"{self.sample.uid} ({self.get_stage_display().lower()})"
+
+    @property
+    def fixative_label(self) -> str:
+        if self.fixative == self.Fixative.OTHER:
+            return self.fixative_other or "other fixative"
+        return self.get_fixative_display()
+
+    def hours_in_fixative(self) -> float | None:
+        """Hours between going in and coming out; None while it is still in.
+
+        Deliberately not clamped and not judged. A number out of the usual range is information,
+        and the person reading the record is the one who decides what it means for their stain.
+        """
+        if self.out_of_fixative_at is None:
+            return None
+        return (self.out_of_fixative_at - self.into_fixative_at).total_seconds() / 3600
+
+    def stain_list(self) -> list[str]:
+        return [s.strip() for s in self.stains.split(",") if s.strip()]

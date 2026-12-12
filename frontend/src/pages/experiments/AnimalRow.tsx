@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { api, ApiError, type Assignment, type Experiment, type ScheduleRow } from '../../api'
 import { useSession } from '../../session'
+import CollectDialog, { type CollectTarget } from '../samples/CollectDialog'
 
 export default function AnimalRow({ assignment, study, onChanged, onError }: {
   assignment: Assignment
@@ -14,6 +15,7 @@ export default function AnimalRow({ assignment, study, onChanged, onError }: {
   const [open, setOpen] = useState(false)
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
   const [busy, setBusy] = useState(false)
+  const [collecting, setCollecting] = useState<CollectTarget | null>(null)
   const lastDose = assignment.doses[assignment.doses.length - 1]
 
   // The lab goes with every write; the server will not guess it.
@@ -93,7 +95,20 @@ export default function AnimalRow({ assignment, study, onChanged, onError }: {
       {open && (
         <tr className="detail">
           <td colSpan={5}>
-            <Schedule rows={schedule} assignment={assignment} onCollect={send} busy={busy} />
+            {collecting ? (
+              <CollectDialog target={collecting}
+                             onDone={async () => { await onChanged(); await loadSchedule() }}
+                             onCancel={() => setCollecting(null)} />
+            ) : (
+              <Schedule rows={schedule} busy={busy}
+                        onCollect={(row) => setCollecting({
+                          mouse: assignment.mouse,
+                          mouseUid: assignment.mouse_uid,
+                          assignment: assignment.id,
+                          timepoint: row.timepoint,
+                          timepointLabel: row.label,
+                        })} />
+            )}
           </td>
         </tr>
       )}
@@ -102,10 +117,9 @@ export default function AnimalRow({ assignment, study, onChanged, onError }: {
 }
 
 // Times here come from the dose actually given, so a late dose moves its own collections.
-function Schedule({ rows, assignment, onCollect, busy }: {
+function Schedule({ rows, onCollect, busy }: {
   rows: ScheduleRow[]
-  assignment: Assignment
-  onCollect: (path: string, body: Record<string, unknown>) => Promise<void>
+  onCollect: (row: ScheduleRow) => void
   busy: boolean
 }) {
   if (rows.length === 0) {
@@ -116,21 +130,6 @@ function Schedule({ rows, assignment, onCollect, busy }: {
     )
   }
   const now = Date.now()
-
-  function collect(row: ScheduleRow) {
-    const tissue = window.prompt(`Tissue collected from ${assignment.mouse_uid} at ${row.label}`,
-                                 'plasma')
-    if (tissue === null || !tissue.trim()) return
-    const uid = window.prompt('Sample ID', `${assignment.mouse_uid}-${row.label.replace(/\s+/g, '')}`)
-    if (uid === null || !uid.trim()) return
-    void onCollect('/api/samples/collect/', {
-      mouse: assignment.mouse,
-      assignment: assignment.id,
-      timepoint: row.timepoint,
-      tissue: tissue.trim(),
-      uid: uid.trim(),
-    })
-  }
 
   return (
     <table className="schedule">
@@ -144,7 +143,7 @@ function Schedule({ rows, assignment, onCollect, busy }: {
               <td>{due.toLocaleString()}</td>
               <td>
                 {row.collected ? <span className="muted">collected</span>
-                  : <button type="button" onClick={() => collect(row)} disabled={busy}>Collect</button>}
+                  : <button type="button" onClick={() => onCollect(row)} disabled={busy}>Collect</button>}
               </td>
             </tr>
           )

@@ -1104,12 +1104,18 @@ p.error[role="alert"] {
    The tint never carries the meaning on its own: every tile and row also spells
    the kind out in a pill, and the filter above names it. That matters for
    colour-blind readers and for anyone printing this in grey. */
-.cage-tile[data-kind], .cage-table tbody tr[data-kind] { --kind: var(--ink-100); --kind-ink: var(--ink-700); }
-[data-kind="breeding"]     { --kind: #fbe6ee; --kind-ink: #8a3f6b; }
-[data-kind="weaning"]      { --kind: #fdf1dc; --kind-ink: #8a5a1b; }
-[data-kind="holding"]      { --kind: #e9eef5; --kind-ink: #44566b; }
-[data-kind="experimental"] { --kind: #e8eafb; --kind-ink: #434c93; }
-[data-kind="quarantine"]   { --kind: #fde8e4; --kind-ink: #9b4230; }
+/* Declared on :root so a bare [data-kind="..."] can set them without having to out-specify the
+   component rules below. The first version put the default on .cage-tile[data-kind], which beat
+   every per-kind rule on specificity, and so every cage came out the same grey. */
+:root {
+  --kind: var(--ink-100);
+  --kind-ink: var(--ink-700);
+}
+[data-kind="breeding"]     { --kind: #f9dde9; --kind-ink: #8a3f6b; }
+[data-kind="weaning"]      { --kind: #fdeccd; --kind-ink: #8a5a1b; }
+[data-kind="holding"]      { --kind: #e4ecf5; --kind-ink: #44566b; }
+[data-kind="experimental"] { --kind: #e3e6fa; --kind-ink: #434c93; }
+[data-kind="quarantine"]   { --kind: #fcded8; --kind-ink: #9b4230; }
 
 .cage-tile[data-kind] {
   background: linear-gradient(var(--kind), color-mix(in srgb, var(--kind) 35%, #fff));
@@ -1138,3 +1144,210 @@ p.error[role="alert"] {
 .cage-table tbody tr[data-kind] { background: color-mix(in srgb, var(--kind) 45%, #fff); }
 .cage-table tbody tr[data-kind]:hover { background: var(--kind); }
 .cage-table tbody tr[data-kind] > th { box-shadow: inset 3px 0 0 var(--kind-ink); }
+
+/* ---------------------------------------------------------------------------
+   Printable sheets: the study bench sheet and the animal list.
+
+   Two jobs in one stylesheet. On screen it is a preview that looks like paper, so nobody prints
+   three times to find out what they get. On paper it is black on white with ruled blanks: no
+   tints, no shadows, no app chrome. Lab printers are old and often monochrome, and a pale grey
+   row that reads beautifully on a laptop comes out as a smudge over a handwritten weight.
+   --------------------------------------------------------------------------- */
+
+.sheet-page { max-width: 1100px; }
+
+.sheet-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+}
+.sheet-controls label { display: grid; gap: 0.25rem; font-size: 0.85rem; font-weight: 600; }
+.sheet-controls .back { align-self: center; font-weight: 600; }
+.sheet-controls p { flex-basis: 100%; margin: 0; }
+
+.bench-sheet {
+  background: #fff;
+  color: #000;
+  padding: 2rem 2.25rem;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+
+.bench-sheet header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid #000;
+}
+.bench-sheet h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.01em; }
+.bench-sheet .sheet-title { margin: 0.15rem 0 0; font-size: 1rem; }
+.bench-sheet h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.sheet-meta { display: grid; grid-template-columns: auto auto; gap: 0.15rem 0.75rem; margin: 0; }
+.sheet-meta > div { display: contents; }
+.sheet-meta dt { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.sheet-meta dd { margin: 0; font-weight: 600; font-size: 0.85rem; }
+
+/* The run-by line. `u` with a non-breaking space gives a rule to write on that keeps its height
+   whether or not anything is printed above it. */
+.sheet-signoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+}
+.sheet-signoff u { display: inline-block; min-width: 7rem; text-decoration: none;
+                   border-bottom: 1px solid #000; }
+
+.bench-sheet table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.bench-sheet th, .bench-sheet td {
+  border: 1px solid #000;
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+}
+.bench-sheet thead th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.bench-sheet .n { width: 2rem; text-align: right; }
+.bench-sheet .sub { font-size: 0.7rem; }
+/* The columns someone writes in. Taller rows, nothing printed in them. */
+.sheet-animals td.blank { height: 1.9rem; min-width: 4.5rem; }
+.sheet-animals td.wide, .sheet-animals th.wide { min-width: 9rem; }
+.sheet-animals tr.spare td:not(.n) { background: transparent; }
+.sheet-timepoints { margin: 0.6rem 0 0; font-size: 0.8rem; }
+
+.sheet-notes {
+  height: 7rem;
+  border: 1px solid #000;
+  /* Ruled, so handwriting stays level across the box. */
+  background-image: repeating-linear-gradient(
+    to bottom, transparent 0, transparent 1.65rem, var(--ink-200) 1.65rem, var(--ink-200) calc(1.65rem + 1px));
+}
+
+.sheet-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #000;
+  font-size: 0.7rem;
+}
+
+@media print {
+  /* Everything that is not the sheet goes: nav, controls, the app's own frame. */
+  body > *, main > * { animation: none !important; }
+  header.app-header, nav, .no-print, .sheet-controls { display: none !important; }
+  main, body, #root { margin: 0; padding: 0; max-width: none; background: #fff; }
+  .bench-sheet { border: 0; box-shadow: none; padding: 0; border-radius: 0; }
+  .sheet-notes { background-image: repeating-linear-gradient(
+    to bottom, transparent 0, transparent 1.65rem, #999 1.65rem, #999 calc(1.65rem + 1px)); }
+  /* A row split across a page break loses the animal ID from one half of itself. */
+  .bench-sheet tr { break-inside: avoid; }
+  .bench-sheet thead { display: table-header-group; }
+  @page { margin: 14mm; }
+}
+
+/* ---------------------------------------------------------------------------
+   Collecting samples: the tissue picker.
+   --------------------------------------------------------------------------- */
+
+.collect-dialog {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.1rem 1.25rem;
+  background: var(--ink-050);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius);
+}
+.collect-dialog h3 { margin: 0; font-size: 1rem; }
+.collect-dialog label { display: grid; gap: 0.25rem; font-size: 0.85rem; font-weight: 600; }
+.collect-dialog label.check {
+  display: flex; align-items: center; gap: 0.5rem; font-weight: 600;
+}
+.collect-dialog .field-row {
+  display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: flex-end;
+}
+.collect-dialog .field-row > label { flex: 1 1 12rem; }
+
+.tissue-picker { display: grid; gap: 0.6rem; }
+.tissue-picker fieldset {
+  border: 0;
+  border-top: 1px solid var(--ink-200);
+  padding: 0.5rem 0 0;
+  margin: 0;
+}
+.tissue-picker legend {
+  padding: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-600);
+}
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+
+/* Big enough to hit with a gloved finger, which is the whole point of a picker over a text box. */
+.chip-pick {
+  min-height: 34px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-700);
+  background: #fff;
+  border: 1px solid var(--ink-300);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease),
+              color 0.12s var(--ease);
+}
+.chip-pick:hover { border-color: var(--accent); background: var(--accent-wash); }
+.chip-pick.on {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.chip-pick.on::before { content: '✓ '; }
+
+.picked-line { margin: 0; font-size: 0.85rem; }
+.histology-fields {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+}
+.uid-list { margin: 0.4rem 0 1rem; padding-left: 1.2rem; font-size: 0.85rem; }
+.collect-dialog .ok { margin: 0; font-weight: 600; }
+
+/* A link that has to sit in a row of buttons and look like one. */
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--accent-deep);
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+}
+.button-link:hover { background: var(--accent-soft); }

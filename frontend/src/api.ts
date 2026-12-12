@@ -244,6 +244,9 @@ export type Experiment = {
   starts_on: string | null
   ends_on: string | null
   blinded: boolean
+  protocol_number: string | null
+  lead_name: string
+  lab_name: string
   randomization_seed: string
   randomized_on: string | null
   groups: Group[]
@@ -280,6 +283,34 @@ export type Assignment = {
   animal_label: string
   baseline_weight_g: number | null
   doses: Dose[]
+  notes: string
+}
+
+export type TissueGroups = {
+  groups: { name: string; tissues: { name: string; usually_fixed: boolean }[] }[]
+  used_here: string[]
+}
+
+export type Histology = {
+  id: number
+  sample: number
+  sample_uid: string
+  tissue: string
+  mouse_uid: string
+  stage: 'in_fixative' | 'processing' | 'embedded' | 'sectioned' | 'stained'
+  stage_label: string
+  fixative_label: string
+  into_fixative_at: string
+  out_of_fixative_at: string | null
+  hours_in_fixative: number | null
+  medium_label: string
+  cassette: string
+  block: string
+  orientation: string
+  stains: string
+  stain_list: string[]
+  sections_cut: number | null
+  section_microns: number | null
   notes: string
 }
 

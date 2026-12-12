@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import CageList from './pages/cages/CageList'
 import AddCage from './pages/cages/AddCage'
+import ColonySheet from './pages/cages/ColonySheet'
 import SubmitGenotypes from './pages/intake/SubmitGenotypes'
 import CageCard from './pages/intake/CageCard'
 import Menu, { type MenuItem } from './Menu'
@@ -12,6 +13,7 @@ import ImportReview from './pages/imports/ImportReview'
 import LineExplorer from './pages/LineExplorer'
 import ExperimentList from './pages/experiments/ExperimentList'
 import StudyPage from './pages/experiments/StudyPage'
+import StudySheet from './pages/experiments/StudySheet'
 import SampleList from './pages/samples/SampleList'
 import StrainFinder from './pages/strains/StrainFinder'
 import PkAssistant from './pages/pk/PkAssistant'
@@ -37,12 +39,14 @@ export default function App() {
           <Route path="/cages/new" element={<AddCage />} />
           <Route path="/cages/genotyping" element={<SubmitGenotypes />} />
           <Route path="/cages/card" element={<CageCard />} />
+          <Route path="/cages/sheet" element={<ColonySheet />} />
           <Route path="/cages/:barcode" element={<CagePage />} />
           <Route path="/imports" element={<ImportList />} />
           <Route path="/imports/:id" element={<ImportReview />} />
           <Route path="/lines" element={<LineExplorer />} />
           <Route path="/studies" element={<ExperimentList />} />
           <Route path="/studies/:id" element={<StudyPage />} />
+          <Route path="/studies/:id/sheet" element={<StudySheet />} />
           <Route path="/samples" element={<SampleList />} />
           <Route path="/strains" element={<StrainFinder />} />
           <Route path="/pk" element={<PkAssistant />} />
@@ -84,6 +88,7 @@ const CAGE_MENU: MenuItem[] = [
   { to: '/cages/new', label: 'Add a cage' },
   { to: '/cages/genotyping', label: 'Submit genotyping results', hint: 'A file, or a photo of a gel' },
   { to: '/cages/card', label: 'Read a cage card', hint: 'Photograph it and check what it found' },
+  { to: '/cages/sheet', label: 'Print an animal list', hint: 'Take it to the rack and write on it' },
   { to: '/imports', label: 'Import a spreadsheet', hint: 'Bring a colony in' },
 ]
 

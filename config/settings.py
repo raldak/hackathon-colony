@@ -126,7 +126,7 @@ REST_FRAMEWORK = {
         *(["rest_framework.authentication.BasicAuthentication"] if DEBUG else []),  # dev scripts only
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": "colony.pagination.Pages",
     "PAGE_SIZE": 100,
     "EXCEPTION_HANDLER": "colony.api.exception_handler",
     # Login attempts per client IP. Behind a load balancer, set NUM_PROXIES so the

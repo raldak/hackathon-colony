@@ -15,6 +15,10 @@
   GET       /api/assignments/{id}/schedule/        when each timepoint falls for this animal
   GET/POST  /api/samples/ , /api/samples/collect/  samples
   POST      /api/samples/{id}/store/ , /use/       put in a box, or use up
+  GET       /api/samples/tissues/                  the tissue list the collection dialog shows
+  POST      /api/samples/{id}/histology/           send a sample to histology
+  GET       /api/histology/                        what is in fixative, in a block, or on a slide
+  POST      /api/histology/{id}/advance/           move a prep to its next stage
 
 Every write goes through addons.experiments.services or .cohort, never through a serializer's
 save(), so the study invariants and the event trail always apply.
@@ -33,11 +37,13 @@ from colony.models import Lab, Mouse
 
 from . import cohort as cohort_builder
 from . import services
-from .models import Assignment, Box, Experiment, Freezer, Group, Rack, Sample, Timepoint
+from . import tissues as tissue_catalogue
+from .models import (Assignment, Box, Experiment, Freezer, Group, HistologyPrep, Rack, Sample,
+                     Timepoint)
 from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
                           DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, FreezerSerializer,
-                          GroupSerializer, RackSerializer, SampleSerializer, StoreIn,
-                          TimepointSerializer, UseIn)
+                          GroupSerializer, HistologyIn, HistologySerializer, HistologyStageIn,
+                          RackSerializer, SampleSerializer, StoreIn, TimepointSerializer, UseIn)
 
 
 def _checked(form_class, request):
@@ -276,6 +282,34 @@ class SampleViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
             return _study_error(exc)
         return Response(SampleSerializer(sample).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=["get"])
+    def tissues(self, request):
+        """The clickable list. Static, so it needs no lab and no database.
+
+        It also comes back with what this lab has typed before, so a tissue somebody added once is
+        one tap for everyone else the next time instead of being retyped and misspelled.
+        """
+        lab = self.request_lab("viewer")
+        seen = (Sample.objects.filter(lab=lab).values_list("tissue", flat=True)
+                .distinct().order_by("tissue"))
+        extra = sorted({t for t in seen if t and t not in tissue_catalogue.KNOWN})
+        return Response({"groups": tissue_catalogue.groups(), "used_here": extra})
+
+    @action(detail=True, methods=["post"])
+    def histology(self, request, pk=None):
+        sample = self.get_object()
+        self.request_lab("member")
+        wanted = _checked(HistologyIn, request)
+        try:
+            prep = services.prep_for_histology(
+                sample, fixative=wanted["fixative"], fixative_other=wanted["fixative_other"],
+                into_fixative_at=wanted.get("into_fixative_at"), medium=wanted["medium"],
+                cassette=wanted["cassette"], orientation=wanted["orientation"],
+                stains=wanted["stains"], notes=wanted["notes"], actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(HistologySerializer(prep).data, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=["post"])
     def store(self, request, pk=None):
         sample = self.get_object()
@@ -393,6 +427,45 @@ class BoxViewSet(StorageViewSet):
         return Response({"box": BoxSerializer(box).data, "squares": squares})
 
 
+class HistologyViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                       viewsets.GenericViewSet):
+    """The histology bench: what is in fixative, what is in a block, what is on a slide.
+
+    Read-only except for `advance`, like every other list in the app — stages move through the
+    service so each step leaves an event behind it.
+    """
+
+    queryset = (HistologyPrep.objects.select_related("sample", "sample__mouse", "sample__lab")
+                .order_by("stage", "into_fixative_at"))
+    serializer_class = HistologySerializer
+    lab_path = "sample__lab"
+    write_role = "member"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        stage = self.request.query_params.get("stage")
+        if stage:
+            qs = qs.filter(stage=stage)
+        return qs
+
+    @action(detail=True, methods=["post"])
+    def advance(self, request, pk=None):
+        prep = self.get_object()
+        self.request_lab("member")
+        wanted = _checked(HistologyStageIn, request)
+        try:
+            prep = services.advance_histology(
+                prep, stage=wanted["stage"],
+                out_of_fixative_at=wanted.get("out_of_fixative_at"),
+                medium=wanted.get("medium") or None, block=wanted["block"],
+                sections_cut=wanted.get("sections_cut"),
+                section_microns=wanted.get("section_microns"),
+                stains=wanted.get("stains"), notes=wanted["notes"], actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(HistologySerializer(prep).data)
+
+
 router.register("experiments", ExperimentViewSet)
 router.register("groups", GroupViewSet)
 router.register("timepoints", TimepointViewSet)
@@ -401,3 +474,4 @@ router.register("samples", SampleViewSet)
 router.register("freezers", FreezerViewSet)
 router.register("racks", RackViewSet)
 router.register("boxes", BoxViewSet)
+router.register("histology", HistologyViewSet)

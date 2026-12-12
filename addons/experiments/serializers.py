@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from .models import (Assignment, Box, DosingEvent, Experiment, Freezer, Group, Rack, Sample,
-                     Timepoint)
+from .models import (Assignment, Box, DosingEvent, Experiment, Freezer, Group, HistologyPrep,
+                     Rack, Sample, Timepoint)
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -31,16 +31,28 @@ class ExperimentSerializer(serializers.ModelSerializer):
     groups = GroupSerializer(many=True, read_only=True)
     timepoints = TimepointSerializer(many=True, read_only=True)
     on_study = serializers.SerializerMethodField()
+    # The bench sheet prints these, and a printed sheet with no protocol number on it is not one
+    # anybody should be carrying into a procedure room.
+    protocol_number = serializers.CharField(source="protocol.number", read_only=True, default=None)
+    lead_name = serializers.SerializerMethodField()
+    lab_name = serializers.CharField(source="lab.name", read_only=True)
 
     class Meta:
         model = Experiment
-        fields = ("id", "code", "title", "aim", "compound", "protocol", "status", "starts_on",
+        fields = ("id", "code", "title", "aim", "compound", "protocol", "protocol_number",
+                  "lead_name", "lab_name", "status", "starts_on",
                   "ends_on", "blinded", "randomization_seed", "randomized_on", "groups",
                   "timepoints", "on_study", "notes")
         read_only_fields = ("status", "randomization_seed", "randomized_on")
 
     def get_on_study(self, experiment) -> int:
         return experiment.assignments.filter(status=Assignment.Status.ASSIGNED).count()
+
+    def get_lead_name(self, experiment) -> str:
+        lead = experiment.lead
+        if lead is None:
+            return ""
+        return lead.get_full_name() or lead.get_username()
 
 
 class DoseSerializer(serializers.ModelSerializer):
@@ -65,18 +77,69 @@ class AssignmentSerializer(serializers.ModelSerializer):
         read_only_fields = ("status", "ended_on", "exclusion_reason")
 
 
+class HistologySerializer(serializers.ModelSerializer):
+    sample_uid = serializers.CharField(source="sample.uid", read_only=True)
+    tissue = serializers.CharField(source="sample.tissue", read_only=True)
+    mouse_uid = serializers.CharField(source="sample.mouse.uid", read_only=True)
+    stage_label = serializers.CharField(source="get_stage_display", read_only=True)
+    fixative_label = serializers.CharField(read_only=True)
+    medium_label = serializers.CharField(source="get_medium_display", read_only=True)
+    hours_in_fixative = serializers.SerializerMethodField()
+    stain_list = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+    class Meta:
+        model = HistologyPrep
+        fields = ("id", "sample", "sample_uid", "tissue", "mouse_uid", "stage", "stage_label",
+                  "fixative", "fixative_other", "fixative_label", "into_fixative_at",
+                  "out_of_fixative_at", "hours_in_fixative", "medium", "medium_label", "cassette",
+                  "block", "orientation", "stains", "stain_list", "sections_cut",
+                  "section_microns", "notes")
+        read_only_fields = fields
+
+    def get_hours_in_fixative(self, prep) -> float | None:
+        hours = prep.hours_in_fixative()
+        return None if hours is None else round(hours, 1)
+
+
+class HistologyIn(serializers.Serializer):
+    fixative = serializers.ChoiceField(choices=HistologyPrep.Fixative.values, required=False,
+                                       default=HistologyPrep.Fixative.NBF)
+    fixative_other = serializers.CharField(max_length=60, required=False, allow_blank=True,
+                                           default="")
+    into_fixative_at = serializers.DateTimeField(required=False, allow_null=True)
+    medium = serializers.ChoiceField(choices=HistologyPrep.Medium.values, required=False,
+                                     default=HistologyPrep.Medium.NONE)
+    cassette = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    orientation = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    stains = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class HistologyStageIn(serializers.Serializer):
+    stage = serializers.ChoiceField(choices=HistologyPrep.Stage.values)
+    out_of_fixative_at = serializers.DateTimeField(required=False, allow_null=True)
+    medium = serializers.ChoiceField(choices=HistologyPrep.Medium.values, required=False,
+                                     allow_blank=True, default="")
+    block = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
+    sections_cut = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    section_microns = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    stains = serializers.CharField(max_length=200, required=False, allow_null=True)
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
 class SampleSerializer(serializers.ModelSerializer):
     mouse_uid = serializers.CharField(source="mouse.uid", read_only=True)
     location = serializers.CharField(read_only=True)
     timepoint_label = serializers.CharField(source="timepoint.label", read_only=True, default=None)
     minutes_after_dose = serializers.SerializerMethodField()
+    histology = HistologySerializer(read_only=True)
 
     class Meta:
         model = Sample
         fields = ("id", "uid", "barcode", "mouse", "mouse_uid", "assignment", "timepoint",
                   "timepoint_label", "tissue", "collected_at", "preservation", "amount",
                   "amount_units", "status", "box", "position", "location", "minutes_after_dose",
-                  "notes")
+                  "histology", "notes")
         read_only_fields = ("status", "box", "position")
 
     def get_minutes_after_dose(self, sample) -> float | None:

@@ -21,7 +21,8 @@ from django.utils import timezone
 from colony.events import emit
 from colony.models import Mouse
 
-from .models import Assignment, Box, DosingEvent, Experiment, Group, Sample, Timepoint
+from .models import (Assignment, Box, DosingEvent, Experiment, Group, HistologyPrep, Sample,
+                     Timepoint)
 
 ALIVE = Mouse.Status.ALIVE
 ASSIGNED = Assignment.Status.ASSIGNED
@@ -309,3 +310,103 @@ def use_sample(sample: Sample, *, status=Sample.Status.USED_UP, reason="", actor
     emit("sample.used", lab=sample.lab, actor=actor, mouse=sample.mouse,
          payload={"sample": sample.uid, "status": status, "freed": previous, "reason": reason})
     return sample
+
+
+@transaction.atomic
+def prep_for_histology(sample: Sample, *, fixative=HistologyPrep.Fixative.NBF, fixative_other="",
+                       into_fixative_at: datetime | None = None, cassette="", orientation="",
+                       stains="", medium=HistologyPrep.Medium.NONE, actor=None,
+                       notes="") -> HistologyPrep:
+    """Start a sample down the histology route.
+
+    A sample can be prepped once. Trying twice is almost always a second tube that wanted its own
+    sample record, so we say that rather than quietly overwriting the first prep's clock.
+    """
+    sample = _locked(sample)
+    if sample.status != Sample.Status.STORED:
+        raise StudyError(f"{sample.uid} is {sample.get_status_display().lower()} "
+                         f"and can't go to histology")
+    if HistologyPrep.objects.filter(sample=sample).exists():
+        raise StudyError(f"{sample.uid} is already in histology. If this is a second cassette, "
+                         f"collect it as its own sample so each block has its own record.")
+    into_fixative_at = into_fixative_at or timezone.now()
+    if into_fixative_at < sample.collected_at:
+        raise StudyError(f"{sample.uid} can't go into fixative before it was collected")
+    if into_fixative_at > timezone.now():
+        raise StudyError("a sample can't go into fixative in the future")
+    if fixative == HistologyPrep.Fixative.OTHER and not fixative_other.strip():
+        raise StudyError("name the fixative")
+
+    prep = HistologyPrep.objects.create(
+        sample=sample, fixative=fixative, fixative_other=fixative_other.strip(),
+        into_fixative_at=into_fixative_at, medium=medium, cassette=cassette.strip(),
+        orientation=orientation.strip(), stains=stains.strip(), notes=notes,
+        requested_by=actor if getattr(actor, "is_authenticated", False) else None)
+    # The tube is fixed, not frozen; say so on the sample too, so the freezer list doesn't imply
+    # there is something in a box waiting.
+    Sample.objects.filter(pk=sample.pk).update(preservation=Sample.Preservation.FIXED)
+    emit("histology.started", lab=sample.lab, actor=actor, mouse=sample.mouse,
+         effective_date=timezone.localdate(into_fixative_at),
+         payload={"sample": sample.uid, "tissue": sample.tissue,
+                  "fixative": prep.fixative_label, "cassette": prep.cassette,
+                  "stains": prep.stain_list()})
+    return prep
+
+
+@transaction.atomic
+def advance_histology(prep: HistologyPrep, *, stage: str, out_of_fixative_at: datetime | None = None,
+                      medium: str | None = None, block="", sections_cut=None,
+                      section_microns=None, stains: str | None = None, actor=None,
+                      notes="") -> HistologyPrep:
+    """Move a prep to its next stage and record what that step produced.
+
+    Stages only go forwards. Going back would mean the block was cut again, which is a new prep,
+    and silently rewinding one would lose the first run's section count.
+    """
+    prep = HistologyPrep.objects.select_for_update().get(pk=prep.pk)
+    order = [s for s, _ in HistologyPrep.Stage.choices]
+    if stage not in order:
+        raise StudyError(f"{stage} is not a histology stage")
+    if order.index(stage) <= order.index(prep.stage):
+        raise StudyError(f"{prep.sample.uid} is already {prep.get_stage_display().lower()}; "
+                         f"stages only move forwards")
+
+    fields = ["stage"]
+    prep.stage = stage
+    if out_of_fixative_at is not None:
+        if out_of_fixative_at < prep.into_fixative_at:
+            raise StudyError("it can't come out of fixative before it went in")
+        prep.out_of_fixative_at = out_of_fixative_at
+        fields.append("out_of_fixative_at")
+    elif stage != HistologyPrep.Stage.IN_FIXATIVE and prep.out_of_fixative_at is None:
+        prep.out_of_fixative_at = timezone.now()
+        fields.append("out_of_fixative_at")
+    if medium:
+        prep.medium = medium
+        fields.append("medium")
+    if block:
+        prep.block = block.strip()
+        fields.append("block")
+    if sections_cut is not None:
+        prep.sections_cut = sections_cut
+        fields.append("sections_cut")
+    if section_microns is not None:
+        prep.section_microns = section_microns
+        fields.append("section_microns")
+    if stains is not None:
+        prep.stains = stains.strip()
+        fields.append("stains")
+    if notes:
+        prep.notes = f"{prep.notes}\n{notes}".strip()
+        fields.append("notes")
+    prep.save(update_fields=[*dict.fromkeys(fields), "updated_at"])
+
+    if prep.medium == HistologyPrep.Medium.PARAFFIN and stage in (
+            HistologyPrep.Stage.EMBEDDED, HistologyPrep.Stage.SECTIONED,
+            HistologyPrep.Stage.STAINED):
+        Sample.objects.filter(pk=prep.sample_id).update(
+            preservation=Sample.Preservation.EMBEDDED)
+    emit("histology.advanced", lab=prep.sample.lab, actor=actor, mouse=prep.sample.mouse,
+         payload={"sample": prep.sample.uid, "stage": prep.get_stage_display(),
+                  "hours_in_fixative": prep.hours_in_fixative(), "block": prep.block})
+    return prep
