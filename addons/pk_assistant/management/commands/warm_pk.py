@@ -50,9 +50,11 @@ class Command(BaseCommand):
                 continue
             took = time.monotonic() - started
             cached = took < 2
+            # Adjacent f-strings concatenate, so keep the two halves apart or "(N sources)"
+            # silently attaches to only one branch.
+            how = "already cached" if cached else f"cached in {took:.0f}s"
             self.stdout.write(self.style.SUCCESS(
-                "already cached" if cached else f"cached in {took:.0f}s"
-                f" ({len(result.get('sources', {}))} sources)"))
+                f"{how} ({len(result.get('sources', {}))} sources)"))
 
         if failures:
             raise CommandError(f"{failures} compound(s) could not be looked up")
