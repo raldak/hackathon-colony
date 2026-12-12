@@ -597,6 +597,7 @@ export type PkResult = {
 
 export type SiteInfo = {
   name: string
+  logo_url: string
   institution: string
   contact_name: string
   contact_email: string

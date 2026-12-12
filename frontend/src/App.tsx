@@ -5,6 +5,7 @@ import AddCage from './pages/cages/AddCage'
 import ColonySheet from './pages/cages/ColonySheet'
 import SubmitGenotypes from './pages/intake/SubmitGenotypes'
 import CageCard from './pages/intake/CageCard'
+import Brand from './Brand'
 import Menu, { type MenuItem } from './Menu'
 import CagePage from './pages/CagePage'
 import Dashboard from './pages/Dashboard'
@@ -106,7 +107,7 @@ function Header() {
   const labs = session?.authenticated ? session.labs : []
   return (
     <header className="topbar">
-      <Link to="/" className="brand">Colony</Link>
+      <Brand />
       <nav aria-label="Main">
         <NavLink to="/" end>Tasks</NavLink>
         <Menu label="Cages" base="/cages" items={CAGE_MENU} />

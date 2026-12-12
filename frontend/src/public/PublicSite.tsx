@@ -4,9 +4,8 @@
 // still read About, Resources, Help and Contact — including the person who cannot sign in and
 // needs to report that.
 
-import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { api, type SiteInfo } from '../api'
+import Brand, { useSiteInfo } from '../Brand'
 import Login from '../pages/Login'
 import About from './About'
 import Contact from './Contact'
@@ -16,14 +15,13 @@ import Home from './Home'
 import Resources from './Resources'
 
 export default function PublicSite() {
-  const [site, setSite] = useState<SiteInfo | null>(null)
-  useEffect(() => { api<SiteInfo>('/api/site-info/').then(setSite).catch(() => setSite(null)) }, [])
+  const site = useSiteInfo()
   const name = site?.name || 'Colony'
 
   return (
     <div className="public">
       <header className="topbar public-bar">
-        <Link to="/" className="brand">{name}</Link>
+        <Brand />
         <nav aria-label="Main">
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/about">About</NavLink>

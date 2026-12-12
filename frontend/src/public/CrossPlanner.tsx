@@ -11,7 +11,8 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  asFraction, cross, genotypesFor, plan, problems, punnett,
+  asFraction, betterCrosses, cross, describe, genotypesFor, outcomeKey, pair, plan,
+  problems, punnett,
   type CrossInput, type Locus, type Outcome, type Sex,
 } from './crosses'
 
@@ -80,6 +81,19 @@ const PRESETS: Preset[] = [
   },
 ]
 
+/** The outcomes a preset is normally run to get, as row keys. */
+function targetKeys(preset: Preset): { keys: Set<string>; withSex: boolean } {
+  const withSex = preset.wantSex !== undefined && preset.wantSex !== 'either'
+  if (!preset.want) return { keys: new Set(), withSex }
+  const keys = cross({ loci: preset.loci, sire: preset.sire, dam: preset.dam })
+    .filter((o) => Object.entries(preset.want!).every(([id, g]) => o.genotypes[id] === g))
+    .filter((o) => !withSex || o.sex === preset.wantSex)
+    .map((o) => outcomeKey(o, withSex))
+  return { keys: new Set(keys), withSex }
+}
+
+const OPENING = targetKeys(PRESETS[0])
+
 const BLANK_LOCUS = (n: number): Locus => ({
   id: `locus${n}`, name: `Allele ${n}`, wildtype: '+', variant: 'mut', inheritance: 'autosomal',
 })
@@ -89,20 +103,23 @@ export default function CrossPlanner() {
   const [loci, setLoci] = useState<Locus[]>(PRESETS[0].loci)
   const [sire, setSire] = useState<Record<string, string>>(PRESETS[0].sire)
   const [dam, setDam] = useState<Record<string, string>>(PRESETS[0].dam)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [picked, setPicked] = useState<Set<string>>(OPENING.keys)
   const [wanted, setWanted] = useState(8)
   const [litterSize, setLitterSize] = useState(7)
-  const [splitSexes, setSplitSexes] = useState(false)
+  const [splitSexes, setSplitSexes] = useState(OPENING.withSex)
 
   function applyPreset(key: string) {
     const found = PRESETS.find((p) => p.key === key)
     if (!found) return
+    // Tick what this cross is normally run to get, so the page lands on a worked example rather
+    // than on an empty plan the reader has to guess their way into.
+    const { keys, withSex } = targetKeys(found)
     setPreset(key)
     setLoci(found.loci)
     setSire(found.sire)
     setDam(found.dam)
-    setSplitSexes(found.wantSex !== undefined && found.wantSex !== 'either')
-    setPicked(new Set())
+    setSplitSexes(withSex)
+    setPicked(keys)
   }
 
   // Changing a locus by hand means the preset no longer describes what is on screen.
@@ -121,6 +138,30 @@ export default function CrossPlanner() {
       return next
     }))
     setPicked(new Set())
+  }
+
+  // Which parent carries a driver is not cosmetic — see the germ-line warning — so swapping is
+  // a first-class action rather than something you redo field by field.
+  function swapParents() {
+    setPreset('')
+    const [oldSire, oldDam] = [sire, dam]
+    const nextSire: Record<string, string> = {}
+    const nextDam: Record<string, string> = {}
+    for (const locus of loci) {
+      if (locus.inheritance === 'x_linked') {
+        // A male has one X and a Y, a female two X's: the genotypes cannot simply trade places.
+        // Carry across what can be carried and leave the rest at a legal default.
+        const damX = oldDam[locus.id].split('/')[0]
+        const sireX = oldSire[locus.id].split('/')[0]
+        nextSire[locus.id] = `${damX}/Y`
+        nextDam[locus.id] = pair(locus, sireX, locus.wildtype)
+      } else {
+        nextSire[locus.id] = oldDam[locus.id]
+        nextDam[locus.id] = oldSire[locus.id]
+      }
+    }
+    setSire(nextSire)
+    setDam(nextDam)
   }
 
   function addLocus() {
@@ -152,11 +193,11 @@ export default function CrossPlanner() {
   // Rows are what the table shows: either one per genotype-and-sex, or sexes folded together.
   const rows = useMemo(() => {
     if (splitSexes) {
-      return outcomes.map((o) => ({ key: rowKey(o, true), outcome: o, p: o.probability }))
+      return outcomes.map((o) => ({ key: outcomeKey(o, true), outcome: o, p: o.probability }))
     }
     const folded = new Map<string, { key: string; outcome: Outcome; p: number }>()
     for (const o of outcomes) {
-      const key = rowKey(o, false)
+      const key = outcomeKey(o, false)
       const seen = folded.get(key)
       if (seen) seen.p += o.probability
       else folded.set(key, { key, outcome: o, p: o.probability })
@@ -167,6 +208,22 @@ export default function CrossPlanner() {
   const targetFraction = rows.filter((r) => picked.has(r.key))
     .reduce((sum, r) => sum + r.p, 0)
   const result = plan(targetFraction, wanted, litterSize)
+
+  // Which other parent pairings would give the same pups, and how much better. Cheap enough to
+  // recompute on every change: at most three loci, so under a thousand crosses to score.
+  const suggestions = useMemo(
+    () => (blocked ? [] : betterCrosses(loci, picked, splitSexes, sire, dam)),
+    [blocked, loci, picked, splitSexes, sire, dam])
+  const best = suggestions[0]
+  const worthSwitching = best && !best.current && best.fraction > targetFraction + 1e-9
+
+  function useSuggestion(s: { sire: Record<string, string>; dam: Record<string, string> }) {
+    setPreset('')
+    setSire(s.sire)
+    setDam(s.dam)
+    // The picked set is keyed on genotypes, not on this cross, so it survives the change and the
+    // plan below simply recomputes against the new parents.
+  }
 
   function togglePick(key: string) {
     setPicked((current) => {
@@ -203,20 +260,42 @@ export default function CrossPlanner() {
       </section>
 
       <section>
-        <h2 className="section-head">The cross</h2>
+        <h2 className="section-head">The alleles you are tracking</h2>
         <div className="locus-stack">
           {loci.map((locus) => (
             <LocusEditor key={locus.id} locus={locus}
-                         sire={sire[locus.id]} dam={dam[locus.id]}
                          onChange={(change) => editLocus(locus.id, change)}
-                         onSire={(g) => { setPreset(''); setSire((s) => ({ ...s, [locus.id]: g })); setPicked(new Set()) }}
-                         onDam={(g) => { setPreset(''); setDam((d) => ({ ...d, [locus.id]: g })); setPicked(new Set()) }}
                          onRemove={loci.length > 1 ? () => removeLocus(locus.id) : undefined} />
           ))}
         </div>
         {loci.length < 3 && (
           <button type="button" className="inline" onClick={addLocus}>Add another allele</button>
         )}
+      </section>
+
+      <section>
+        <h2 className="section-head">The parents</h2>
+        {/* Two matching columns rather than one row of fields per allele. A cross is two animals,
+            and the screen should look like two animals — it also makes swapping them obvious,
+            which matters because which parent carries a Cre driver changes the result. */}
+        <div className="parents">
+          <ParentCard who="Sire" symbol="♂" loci={loci} genotypes={sire}
+                      options={(l) => genotypesFor(l, l.inheritance === 'x_linked' ? 'male' : 'any')}
+                      onChange={(id, g) => { setPreset(''); setSire((s) => ({ ...s, [id]: g })) }} />
+          <div className="parents-join">
+            <span className="cross-mark" aria-hidden="true">×</span>
+            <button type="button" className="swap" onClick={swapParents}>
+              Swap sire and dam
+            </button>
+          </div>
+          <ParentCard who="Dam" symbol="♀" loci={loci} genotypes={dam}
+                      options={(l) => genotypesFor(l, l.inheritance === 'x_linked' ? 'female' : 'any')}
+                      onChange={(id, g) => { setPreset(''); setDam((d) => ({ ...d, [id]: g })) }} />
+        </div>
+        <p className="cross-line">
+          <code>{describe(loci, sire)}</code> <span className="muted">♂ × ♀</span>{' '}
+          <code>{describe(loci, dam)}</code>
+        </p>
       </section>
 
       {found.length > 0 && (
@@ -351,6 +430,75 @@ export default function CrossPlanner() {
               </p>
             )}
           </section>
+
+          {picked.size > 0 && suggestions.length > 0 && (
+            <section>
+              <h2 className="section-head">Crosses that give the same pups</h2>
+              {worthSwitching ? (
+                <p className="narrow">
+                  A different pairing would give{' '}
+                  <strong>{(best.fraction * 100).toFixed(1)}%</strong> instead of{' '}
+                  <strong>{(targetFraction * 100).toFixed(1)}%</strong> — about{' '}
+                  <strong>
+                    {(best.fraction / Math.max(targetFraction, 1e-9)).toFixed(1)}&times;
+                  </strong>{' '}
+                  fewer pups for the same number of animals.
+                </p>
+              ) : (
+                <p className="narrow">
+                  Nothing beats the cross you have for these pups. The alternatives are below in
+                  case the animals you can actually get make one of them easier to set up.
+                </p>
+              )}
+              <table className="outcome-table suggest-table">
+                <thead>
+                  <tr>
+                    <th>Sire</th><th>Dam</th><th className="num">Share</th>
+                    <th className="num">Pups for {wanted}</th><th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {suggestions.map((s) => {
+                    const need = plan(s.fraction, wanted, litterSize)
+                    return (
+                      <tr key={describe(loci, s.sire) + '|' + describe(loci, s.dam)}
+                          className={s.current ? 'picked' : ''}>
+                        <td><code>{describe(loci, s.sire)}</code></td>
+                        <td><code>{describe(loci, s.dam)}</code></td>
+                        <td className="num">{(s.fraction * 100).toFixed(1)}%</td>
+                        <td className="num">
+                          {Number.isFinite(need.pupsForConfidence) ? need.pupsForConfidence : '—'}
+                        </td>
+                        <td className="num">
+                          {s.current
+                            ? <span className="muted small">this cross</span>
+                            : (
+                              <button type="button" className="inline"
+                                      onClick={() => useSuggestion(s)}>
+                                Use this
+                              </button>
+                            )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <p className="muted small narrow">
+                This only knows the arithmetic. A cross needing a homozygote you do not have, or
+                one that has never been reported as viable, scores perfectly here and is no use in
+                a mouse room. Pick from the list; do not take the top row on trust.
+              </p>
+              {suggestions.some((s) => s.fraction > 0.999) && (
+                <p className="muted small narrow">
+                  A cross at 100% produces nothing but the animals you asked for, which also means
+                  it produces no littermate controls. Where your controls come from is then a
+                  second cross and a second set of cages, and that cost does not appear in the
+                  numbers above.
+                </p>
+              )}
+            </section>
+          )}
         </>
       )}
 
@@ -397,23 +545,11 @@ export default function CrossPlanner() {
   )
 }
 
-function rowKey(outcome: Outcome, withSex: boolean): string {
-  const genotypes = Object.entries(outcome.genotypes).sort().map(([k, v]) => `${k}=${v}`).join(' ')
-  return withSex ? `${genotypes} ${outcome.sex}` : genotypes
-}
-
-function LocusEditor({ locus, sire, dam, onChange, onSire, onDam, onRemove }: {
+function LocusEditor({ locus, onChange, onRemove }: {
   locus: Locus
-  sire: string
-  dam: string
   onChange: (change: Partial<Locus>) => void
-  onSire: (genotype: string) => void
-  onDam: (genotype: string) => void
   onRemove?: () => void
 }) {
-  const sireOptions = genotypesFor(locus, locus.inheritance === 'x_linked' ? 'male' : 'any')
-  const damOptions = genotypesFor(locus, locus.inheritance === 'x_linked' ? 'female' : 'any')
-
   return (
     <div className="locus-card">
       <div className="locus-head">
@@ -427,12 +563,12 @@ function LocusEditor({ locus, sire, dam, onChange, onSire, onDam, onRemove }: {
       <div className="locus-fields">
         <label>
           Allele symbol
-          <input value={locus.variant} size={5} aria-label="Variant allele symbol"
+          <input value={locus.variant} aria-label="Variant allele symbol"
                  onChange={(e) => onChange({ variant: e.target.value.trim() || 'mut' })} />
         </label>
         <label>
           Other allele
-          <input value={locus.wildtype} size={5} aria-label="Wild-type allele symbol"
+          <input value={locus.wildtype} aria-label="Wild-type allele symbol"
                  onChange={(e) => onChange({ wildtype: e.target.value.trim() || '+' })} />
         </label>
         <label>
@@ -443,18 +579,37 @@ function LocusEditor({ locus, sire, dam, onChange, onSire, onDam, onRemove }: {
             <option value="x_linked">X-linked</option>
           </select>
         </label>
-        <label>
-          Sire
-          <select value={sire} onChange={(e) => onSire(e.target.value)}>
-            {sireOptions.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
-        </label>
-        <label>
-          Dam
-          <select value={dam} onChange={(e) => onDam(e.target.value)}>
-            {damOptions.map((g) => <option key={g} value={g}>{g}</option>)}
-          </select>
-        </label>
+      </div>
+    </div>
+  )
+}
+
+/** One parent. The two cards are the same component so they cannot drift apart. */
+function ParentCard({ who, symbol, loci, genotypes, options, onChange }: {
+  who: 'Sire' | 'Dam'
+  symbol: string
+  loci: Locus[]
+  genotypes: Record<string, string>
+  options: (locus: Locus) => string[]
+  onChange: (locusId: string, genotype: string) => void
+}) {
+  return (
+    <div className={`parent-card ${who.toLowerCase()}`}>
+      <h3>
+        <span className="parent-symbol" aria-hidden="true">{symbol}</span>
+        {who}
+        <span className="muted small">{who === 'Sire' ? 'male' : 'female'}</span>
+      </h3>
+      <div className="parent-fields">
+        {loci.map((locus) => (
+          <label key={locus.id}>
+            {locus.name}
+            <select value={genotypes[locus.id]}
+                    onChange={(e) => onChange(locus.id, e.target.value)}>
+              {options(locus).map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </label>
+        ))}
       </div>
     </div>
   )

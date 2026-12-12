@@ -97,7 +97,7 @@ export default function AddCage() {
           </select>
         </label>
         <p className="muted small">
-          Whether animals in this cage count toward a protocol's limit is a question for whoever
+          Whether animals in this cage count toward a protocol’s limit is a question for whoever
           holds the protocol. This only records which one you picked.
         </p>
 

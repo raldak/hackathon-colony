@@ -161,6 +161,10 @@ COLONY_SITE = {
     # page says "not configured" rather than sending someone to the wrong inbox.
     "it_help": os.environ.get("COLONY_SITE_IT_HELP", ""),
     "ai_policy_url": os.environ.get("COLONY_SITE_AI_POLICY_URL", ""),
+    # A URL the browser can fetch: "/logo.svg" for a file dropped in frontend/public/, or a full
+    # URL. Empty means no logo, and the masthead shows the name as text — which is a finished
+    # look, not a placeholder.
+    "logo_url": os.environ.get("COLONY_SITE_LOGO_URL", ""),
 }
 
 COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS",

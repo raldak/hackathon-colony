@@ -223,7 +223,7 @@ function MatingCard({ mating, canWrite }: { mating: Mating; canWrite: boolean })
         <ActionPanel title={`Put a male into ${mating.code}`} submitLabel="Put him in"
           onCancel={close} pending={putIn.isPending} error={putIn.error}
           onSubmit={() => putIn.mutate({ sire: male.trim(), on })}>
-          <p className="muted small">If he's in another breeding cage, he leaves it on this date; its females keep breeding.</p>
+          <p className="muted small">If he is in another breeding cage, he leaves that one on this date, and the females there carry on breeding.</p>
           <label>Male ID<input value={male} onChange={(e) => setMale(e.target.value)} required /></label>
           <label>Date<input type="date" value={on} max={today()} onChange={(e) => setOn(e.target.value)} required /></label>
         </ActionPanel>
@@ -275,8 +275,8 @@ function LitterCard({ litter, canWrite }: { litter: Litter; canWrite: boolean })
         <ActionPanel title={`Wean litter ${litter.code}`} submitLabel="Wean" onCancel={() => setOpen(false)}
           pending={wean.isPending} error={wean.error}
           onSubmit={() => wean.mutate({ males, females, weaned_on: on })}>
-          <p className="muted">Pups get IDs and go into new weaning cages by sex. Genotypes the cross determines are
-            filled in; the rest are marked pending.</p>
+          <p className="muted">Pups get IDs and go into new weaning cages by sex. Any genotype the
+            cross settles on its own is filled in; the rest are marked pending.</p>
           <NumberField label="Males" value={males} onChange={setMales} />
           <NumberField label="Females" value={females} onChange={setFemales} />
           <label>Wean date<input type="date" value={on} max={today()} onChange={(e) => setOn(e.target.value)} />

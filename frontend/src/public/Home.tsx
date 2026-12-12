@@ -41,7 +41,7 @@ export default function Home() {
   return (
     <>
       <section className="hero">
-        <h1>A colony manager that keeps its promises straight.</h1>
+        <h1>A colony record that still makes sense six months later.</h1>
         <p className="lede">
           Animal records, study design and sample tracking in one place — built so that every
           number on screen can be traced to where it came from, and so that nothing is decided

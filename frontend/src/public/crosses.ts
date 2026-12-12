@@ -346,3 +346,87 @@ export function asFraction(p: number): string {
   if (Math.abs(1 / denominator - p) < 1e-9) return `1 in ${denominator}`
   return `${(p * 100).toFixed(1)}%`
 }
+
+// ---------------------------------------------------------------------------
+// Suggesting a better cross.
+// ---------------------------------------------------------------------------
+
+/** How an outcome is identified when you are choosing which pups you want. */
+export function outcomeKey(outcome: Outcome, withSex: boolean): string {
+  const genotypes = Object.entries(outcome.genotypes).sort()
+    .map(([k, v]) => `${k}=${v}`).join(' ')
+  return withSex ? `${genotypes} ${outcome.sex}` : genotypes
+}
+
+/** The share of pups from one cross that match a set of wanted outcomes. */
+export function yieldOf(input: CrossInput, wantedKeys: Set<string>, withSex: boolean): number {
+  return cross(input)
+    .filter((o) => wantedKeys.has(outcomeKey(o, withSex)))
+    .reduce((sum, o) => sum + o.probability, 0)
+}
+
+export type Suggestion = {
+  sire: Record<string, Genotype>
+  dam: Record<string, Genotype>
+  fraction: number
+  /** True when this is the pairing the user already has on screen. */
+  current: boolean
+}
+
+/**
+ * Every parent pairing that could produce what you asked for, best first.
+ *
+ * This is the part worth having. Working out the yield of one cross is a Punnett square; working
+ * out which cross to set up instead means trying all of them, and that is exactly the arithmetic
+ * people do badly in their heads and then breed on for six months.
+ *
+ * The search is exhaustive rather than clever: three genotypes per autosomal locus per parent is
+ * nine pairings, and at most three loci, so under a thousand crosses to evaluate. There is no
+ * reason to be smart about a search this small, and an exhaustive one cannot miss an answer.
+ *
+ * What it does not know is which of these crosses you can actually set up. A cross needing a
+ * homozygote you do not have, or that no one has reported as viable, scores perfectly here and is
+ * useless in a mouse room. It is a shortlist to choose from, not a recommendation.
+ */
+export function betterCrosses(loci: Locus[], wantedKeys: Set<string>, withSex: boolean,
+                              currentSire: Record<string, Genotype>,
+                              currentDam: Record<string, Genotype>,
+                              limit = 4): Suggestion[] {
+  if (loci.length === 0 || wantedKeys.size === 0) return []
+
+  // One list of (sire genotype, dam genotype) pairs per locus, then the product across loci.
+  let pairings: { sire: Record<string, Genotype>; dam: Record<string, Genotype> }[] =
+    [{ sire: {}, dam: {} }]
+  for (const locus of loci) {
+    const sireOptions = genotypesFor(locus, locus.inheritance === 'x_linked' ? 'male' : 'any')
+    const damOptions = genotypesFor(locus, locus.inheritance === 'x_linked' ? 'female' : 'any')
+    const next: typeof pairings = []
+    for (const sofar of pairings) {
+      for (const s of sireOptions) {
+        for (const d of damOptions) {
+          next.push({ sire: { ...sofar.sire, [locus.id]: s },
+                      dam: { ...sofar.dam, [locus.id]: d } })
+        }
+      }
+    }
+    pairings = next
+  }
+
+  const same = (a: Record<string, string>, b: Record<string, string>) =>
+    loci.every((l) => a[l.id] === b[l.id])
+
+  return pairings
+    .map((p) => ({
+      ...p,
+      fraction: yieldOf({ loci, sire: p.sire, dam: p.dam }, wantedKeys, withSex),
+      current: same(p.sire, currentSire) && same(p.dam, currentDam),
+    }))
+    .filter((p) => p.fraction > 0)
+    .sort((a, b) => b.fraction - a.fraction || Number(b.current) - Number(a.current))
+    .slice(0, limit)
+}
+
+/** A cross written the way it goes on a cage card: `fl/fl ; Cre/0`. */
+export function describe(loci: Locus[], genotypes: Record<string, Genotype>): string {
+  return loci.map((l) => genotypes[l.id]).join(' ; ')
+}

@@ -111,7 +111,7 @@ function Stocks({ stocks, query }: { stocks: Stock[]; query: string }) {
   if (stocks.length === 0) {
     return (
       <p className="muted">
-        No stock number for “{query}” in MGI's report. That report only covers alleles annotated to
+        No stock number for “{query}” in MGI’s report. That report only covers alleles annotated to
         a disease model, so this means <em>not in that report</em> — not that no repository holds
         it. Check IMSR below.
       </p>
@@ -137,7 +137,7 @@ function Stocks({ stocks, query }: { stocks: Stock[]; query: string }) {
         ))}
       </ul>
       <p className="muted small">
-        Stock numbers come from MGI's published report (CC BY 4.0), which sources them from IMSR.
+        Stock numbers come from MGI’s published report (CC BY 4.0), which sources them from IMSR.
         Check availability and price with the repository itself.
       </p>
     </>
@@ -173,7 +173,7 @@ function Results({ result, saved, canWrite, onSave }: {
       <h2>Already in this colony</h2>
       {strains.length === 0 && loci.length === 0 ? (
         <p className="muted">
-          Nothing in your records mentions “{result.query}”. That is not proof you don't have it —
+          Nothing in your records mentions “{result.query}”. That is not proof you don’t have it —
           it only means no strain or locus is named that way here.
         </p>
       ) : (

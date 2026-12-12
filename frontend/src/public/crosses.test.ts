@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  asFraction, chanceOfEnough, cross, genotypesFor, pair, plan, problems, punnett,
-  type Locus,
+  asFraction, betterCrosses, chanceOfEnough, cross, describe as describeCross, genotypesFor,
+  outcomeKey, pair, plan, problems, punnett, yieldOf, type Locus,
 } from './crosses'
 
 const flox: Locus = {
@@ -277,5 +277,86 @@ describe('reading fractions out loud', () => {
 
   it('says never rather than 1 in Infinity', () => {
     expect(asFraction(0)).toBe('never')
+  })
+})
+
+describe('suggesting a better cross', () => {
+  const loci = [flox, cre]
+  // Wanting fl/fl ; Cre/0 — the conditional knockout.
+  const want = (sire: Record<string, string>, dam: Record<string, string>) => {
+    const keys = new Set<string>()
+    for (const o of cross({ loci, sire, dam })) {
+      if (o.genotypes.flox === 'fl/fl' && o.genotypes.cre === 'Cre/0') {
+        keys.add(outcomeKey(o, false))
+      }
+    }
+    return keys
+  }
+
+  it('finds the cross that doubles the yield', () => {
+    const sire = { flox: 'fl/fl', cre: '0/0' }
+    const dam = { flox: 'fl/+', cre: 'Cre/0' }
+    const keys = want(sire, dam)
+    expect(yieldOf({ loci, sire, dam }, keys, false)).toBeCloseTo(0.25)
+
+    const best = betterCrosses(loci, keys, false, sire, dam)[0]
+    // The best is a Cre homozygote onto a floxed homozygote: every pup is fl/fl ; Cre/0.
+    // Worth knowing that it is also a cross with no littermate controls in it.
+    expect(best.fraction).toBeCloseTo(1)
+    expect(best.current).toBe(false)
+    expect(best.sire.cre === 'Cre/Cre' || best.dam.cre === 'Cre/Cre').toBe(true)
+  })
+
+  it('marks the cross you already have, wherever it lands in the list', () => {
+    const sire = { flox: 'fl/fl', cre: 'Cre/0' }
+    const dam = { flox: 'fl/fl', cre: '0/0' }
+    const keys = want(sire, dam)
+    const found = betterCrosses(loci, keys, false, sire, dam, 50)
+    const mine = found.filter((s) => s.current)
+    expect(mine).toHaveLength(1)
+    expect(mine[0].fraction).toBeCloseTo(0.5)
+  })
+
+  it('never suggests a cross that cannot produce the target', () => {
+    const sire = { flox: 'fl/fl', cre: '0/0' }
+    const dam = { flox: 'fl/+', cre: 'Cre/0' }
+    const found = betterCrosses(loci, want(sire, dam), false, sire, dam, 50)
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.every((s) => s.fraction > 0)).toBe(true)
+    // Every suggestion really does yield what it claims.
+    for (const s of found) {
+      expect(yieldOf({ loci, sire: s.sire, dam: s.dam }, want(sire, dam), false))
+        .toBeCloseTo(s.fraction)
+    }
+  })
+
+  it('comes back sorted, best first', () => {
+    const sire = { flox: 'fl/fl', cre: '0/0' }
+    const dam = { flox: 'fl/+', cre: 'Cre/0' }
+    const found = betterCrosses(loci, want(sire, dam), false, sire, dam, 10)
+    const fractions = found.map((s) => s.fraction)
+    expect([...fractions].sort((a, b) => b - a)).toEqual(fractions)
+  })
+
+  it('returns nothing when nothing is wanted', () => {
+    expect(betterCrosses(loci, new Set(), false, {}, {})).toEqual([])
+  })
+
+  it('keeps an X-linked sire legal in every suggestion', () => {
+    const sire = { x: '+/Y' }
+    const dam = { x: 'ko/+' }
+    const keys = new Set(cross({ loci: [xlink], sire, dam })
+      .filter((o) => o.genotypes.x === 'ko/Y')
+      .map((o) => outcomeKey(o, true)))
+    const found = betterCrosses([xlink], keys, true, sire, dam, 20)
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.every((s) => s.sire.x.endsWith('/Y'))).toBe(true)
+    expect(found.every((s) => !s.dam.x.includes('Y'))).toBe(true)
+  })
+})
+
+describe('writing a cross out', () => {
+  it('reads like a cage card', () => {
+    expect(describeCross([flox, cre], { flox: 'fl/fl', cre: 'Cre/0' })).toBe('fl/fl ; Cre/0')
   })
 })

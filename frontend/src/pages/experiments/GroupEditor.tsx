@@ -79,8 +79,8 @@ function GroupSection({ study, send, busy }: { study: Experiment; send: Send; bu
       <h3>Groups</h3>
       {study.groups.length === 0 && (
         <p className="muted">
-          A study needs at least one group before animals can be split between them. A control and
-          one or more doses is the usual shape.
+          A study needs groups before animals can be split between them. A control and one or
+          more dose groups is the usual shape.
         </p>
       )}
 

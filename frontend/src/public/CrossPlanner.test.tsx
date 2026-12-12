@@ -32,14 +32,9 @@ describe('the cross planner page', () => {
     expect(cko?.textContent).toContain('25.0%')
   })
 
-  it('works out the breeding once a target is ticked', () => {
+  it('works out the breeding for the target the preset arrives with', () => {
     open()
-    const table = document.querySelector('.outcome-table') as HTMLElement
-    const rows = within(table).getAllByRole('row').slice(1)
-    const cko = rows.find((row) => (row.textContent || '').includes('fl/fl')
-      && (row.textContent || '').includes('Cre/0')) as HTMLElement
-    fireEvent.click(within(cko).getByRole('checkbox'))
-
+    // The conditional knockout is ticked on arrival, so the figures are already there.
     const figures = [...document.querySelectorAll('.plan-figure')].map((f) => f.textContent || '')
     // 8 wanted at 1 in 4: 32 pups on average, 50 for 95% confidence, 8 litters of 7.
     expect(figures.some((f) => f.includes('32'))).toBe(true)
@@ -79,5 +74,71 @@ describe('the cross planner page', () => {
     // No 'stop' problem means the setup is consistent.
     expect(document.querySelector('.problem-list li.stop')).toBeNull()
     expect(document.querySelector('.outcome-table')?.textContent).toContain('/Y')
+  })
+})
+
+describe('the parents panel', () => {
+  it('shows the two parents as a matched pair', () => {
+    open()
+    expect(document.querySelector('.parent-card.sire')).toBeTruthy()
+    expect(document.querySelector('.parent-card.dam')).toBeTruthy()
+    // Both cards offer a genotype per locus, so the layout cannot go lopsided.
+    const sireFields = document.querySelectorAll('.parent-card.sire select')
+    const damFields = document.querySelectorAll('.parent-card.dam select')
+    expect(sireFields.length).toBe(damFields.length)
+    expect(sireFields.length).toBe(2)
+  })
+
+  it('writes the cross out the way it goes on a cage card', () => {
+    open()
+    expect(document.querySelector('.cross-line')?.textContent)
+      .toContain('fl/fl ; 0/0')
+  })
+
+  it('swaps the parents round', () => {
+    open()
+    fireEvent.click(screen.getByRole('button', { name: /Swap sire and dam/ }))
+    const line = document.querySelector('.cross-line')?.textContent || ''
+    // The Cre was on the dam; after the swap it is on the sire.
+    expect(line.indexOf('Cre/0')).toBeLessThan(line.indexOf('fl/fl ; 0/0'))
+  })
+
+  it('swapping clears the germ-line warning, because it is about the dam', () => {
+    open()
+    expect(document.querySelector('.problem-list')?.textContent).toContain('germ line')
+    fireEvent.click(screen.getByRole('button', { name: /Swap sire and dam/ }))
+    expect(document.querySelector('.problem-list')?.textContent || '').not.toContain('germ line')
+  })
+})
+
+describe('suggesting a better cross', () => {
+  it('pre-ticks what the preset is usually run to get', () => {
+    open()
+    // The conditional knockout preset lands on a worked plan, not an empty one.
+    expect(document.querySelectorAll('.outcome-table tbody tr.picked').length).toBeGreaterThan(0)
+    expect(document.querySelector('.plan-result')).toBeTruthy()
+  })
+
+  it('offers a cross that does better, and says how much better', () => {
+    open()
+    const panel = [...document.querySelectorAll('section')]
+      .find((s) => s.textContent?.includes('Crosses that give the same pups'))
+    expect(panel).toBeTruthy()
+    expect(panel?.textContent).toContain('100.0%')
+  })
+
+  it('applies a suggestion when you pick it', () => {
+    open()
+    const before = document.querySelector('.cross-line')?.textContent
+    const use = screen.getAllByRole('button', { name: 'Use this' })[0]
+    fireEvent.click(use)
+    expect(document.querySelector('.cross-line')?.textContent).not.toBe(before)
+    // The plan recomputes against the new parents rather than keeping the old share.
+    expect(document.querySelector('.plan-figure')?.textContent).toContain('100.0%')
+  })
+
+  it('warns that a 100% cross leaves you no littermate controls', () => {
+    open()
+    expect(document.body.textContent).toContain('no littermate controls')
   })
 })

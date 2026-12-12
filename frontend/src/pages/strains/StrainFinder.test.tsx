@@ -117,7 +117,7 @@ describe('StrainFinder', () => {
     await waitFor(() =>
       expect(screen.getByText(/only covers lines its own programmes made/i)).toBeInTheDocument())
     // The same honesty applies to the colony side: silence is not an answer.
-    expect(screen.getByText(/not proof you don't have it/i)).toBeInTheDocument()
+    expect(screen.getByText(/not proof you don’t have it/i)).toBeInTheDocument()
     expect(screen.getByText(/not in that report/i)).toBeInTheDocument()
     // With nothing to order there is nothing to save, so no write button is offered.
     expect(screen.queryByRole('button', { name: /add to wish list/i })).not.toBeInTheDocument()
