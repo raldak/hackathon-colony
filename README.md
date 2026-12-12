@@ -14,7 +14,7 @@ system Python is older, `uv python install 3.12` gets one.
 ```bash
 make setup     # virtualenv, dependencies, database
 make demo      # a workspace of synthetic mice, matings, litters, a study and a freezer
-make check     # 438 backend tests, 148 frontend tests, and a production build
+make check     # 566 backend tests, 197 frontend tests, and a production build
 make run       # Django on :8000; then `cd frontend && npm run dev` for the UI on :5173
 ```
 
@@ -28,7 +28,7 @@ The same thing by hand:
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate                    # SQLite by default; nothing to configure
-python manage.py test                       # 438 tests; run this before anything else
+python manage.py test                       # 566 tests; run this before anything else
 python manage.py createsuperuser
 python manage.py seed_demo --user <your-username>
 python manage.py runserver
