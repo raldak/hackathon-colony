@@ -8,7 +8,21 @@ In the territory of SoftMouse, JCMS, Moustra and MouseJ, and going further in th
 
 ## Quick start
 
-Needs Python 3.10 or newer (Django 5.2). If your system Python is older, `uv python install 3.12` gets one.
+Needs Python 3.10 or newer (Django 5.2) and, for the web interface, Node 20 or newer. If your
+system Python is older, `uv python install 3.12` gets one.
+
+```bash
+make setup     # virtualenv, dependencies, database
+make demo      # a workspace of synthetic mice, matings, litters, a study and a freezer
+make check     # 438 backend tests, 148 frontend tests, and a production build
+make run       # Django on :8000; then `cd frontend && npm run dev` for the UI on :5173
+```
+
+`make check` is the one to run if you are reviewing this: it is the same three commands the CI
+workflow runs, so a clean laptop and a green tick mean the same thing. It needs no database
+server, no container and no AWS credentials.
+
+The same thing by hand:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
