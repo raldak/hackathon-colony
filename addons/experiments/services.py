@@ -1,0 +1,310 @@
+"""
+Workflow layer for studies: the only code that changes experiment state.
+
+Same contract as colony.services: each function is atomic, checks its invariants before writing,
+and emits an event. API views, screens, and the cohort builder call these rather than saving
+models, so the study rules live in one place.
+
+Events emitted here:
+  experiment.created   experiment.started    experiment.closed
+  study.assigned       study.excluded        study.completed
+  dose.given           sample.collected      sample.stored     sample.used
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from colony.events import emit
+from colony.models import Mouse
+
+from .models import Assignment, Box, DosingEvent, Experiment, Group, Sample, Timepoint
+
+ALIVE = Mouse.Status.ALIVE
+ASSIGNED = Assignment.Status.ASSIGNED
+
+
+class StudyError(Exception):
+    """A workflow would break a study invariant. The message is written for end users."""
+
+
+def _today():
+    return timezone.localdate()
+
+
+def _locked(obj):
+    """Lock this row for the rest of the transaction and reload it, so checks see committed state."""
+    type(obj).objects.select_for_update().get(pk=obj.pk)
+    obj.refresh_from_db()
+    return obj
+
+
+def eligibility_problems(mouse: Mouse, experiment: Experiment, *, on=None) -> list[str]:
+    """Why this animal can't go on this study, in words a person can act on. Empty means it can.
+
+    Breeders are refused because pulling a working breeder out of a mating silently wrecks the
+    colony plan; retire it from the mating first, deliberately.
+    """
+    on = on or experiment.starts_on or _today()
+    problems = []
+    if mouse.lab_id != experiment.lab_id:
+        problems.append("belongs to a different lab")
+    if mouse.status != ALIVE:
+        problems.append(f"is not alive ({mouse.get_status_display().lower()})")
+    if mouse.exit_date and mouse.exit_date <= on:
+        problems.append(f"left the colony on {mouse.exit_date}")
+    if mouse.mating_memberships.filter(left_on__isnull=True).exists():
+        problems.append("is an active breeder; take it out of its mating first")
+    clash = (Assignment.objects.filter(mouse=mouse, status=ASSIGNED)
+             .exclude(experiment=experiment).select_related("experiment").first())
+    if clash is not None:
+        problems.append(f"is already on study {clash.experiment.code}")
+    if Assignment.objects.filter(mouse=mouse, experiment=experiment, status=ASSIGNED).exists():
+        problems.append(f"is already assigned to {experiment.code}")
+    if experiment.protocol_id and mouse.protocol_id and mouse.protocol_id != experiment.protocol_id:
+        problems.append(f"is on protocol {mouse.protocol} but the study runs under {experiment.protocol}")
+    return problems
+
+
+@transaction.atomic
+def start_experiment(experiment: Experiment, *, on=None, actor=None) -> Experiment:
+    """Move a study from draft to running. Needs groups and at least one animal."""
+    experiment = _locked(experiment)
+    if experiment.status != Experiment.Status.DRAFT:
+        raise StudyError(f"{experiment.code} is already {experiment.get_status_display().lower()}")
+    if not experiment.groups.exists():
+        raise StudyError(f"{experiment.code} has no groups yet")
+    if not experiment.assignments.filter(status=ASSIGNED).exists():
+        raise StudyError(f"{experiment.code} has no animals assigned yet")
+    on = on or experiment.starts_on or _today()
+    experiment.status = Experiment.Status.RUNNING
+    experiment.starts_on = experiment.starts_on or on
+    experiment.save(update_fields=["status", "starts_on", "updated_at"])
+    emit("experiment.started", lab=experiment.lab, actor=actor, effective_date=on,
+         payload={"experiment": experiment.code,
+                  "groups": experiment.groups.count(),
+                  "animals": experiment.assignments.filter(status=ASSIGNED).count()})
+    return experiment
+
+
+@transaction.atomic
+def close_experiment(experiment: Experiment, *, status=Experiment.Status.COMPLETE, on=None,
+                     actor=None) -> Experiment:
+    """Finish a study. Animals still on study are completed with it, so none are left dangling."""
+    experiment = _locked(experiment)
+    if status not in (Experiment.Status.COMPLETE, Experiment.Status.ABANDONED):
+        raise StudyError("a study closes as complete or abandoned")
+    if experiment.status in (Experiment.Status.COMPLETE, Experiment.Status.ABANDONED):
+        raise StudyError(f"{experiment.code} is already {experiment.get_status_display().lower()}")
+    on = on or _today()
+    still_on = list(experiment.assignments.filter(status=ASSIGNED))
+    for assignment in still_on:
+        complete_assignment(assignment, on=on, actor=actor)
+    experiment.status = status
+    experiment.ends_on = on
+    experiment.save(update_fields=["status", "ends_on", "updated_at"])
+    emit("experiment.closed", lab=experiment.lab, actor=actor, effective_date=on,
+         payload={"experiment": experiment.code, "status": status, "completed": len(still_on)})
+    return experiment
+
+
+@transaction.atomic
+def assign_mouse(experiment: Experiment, group: Group, mouse: Mouse, *, on=None, actor=None,
+                 animal_label: str = "", baseline_weight_g: float | None = None) -> Assignment:
+    """Put one animal in one group. Refuses rather than silently double-enrolling."""
+    if group.experiment_id != experiment.pk:
+        raise StudyError(f"group {group.name} belongs to another study")
+    if experiment.status in (Experiment.Status.COMPLETE, Experiment.Status.ABANDONED):
+        raise StudyError(f"{experiment.code} is {experiment.get_status_display().lower()}")
+    on = on or experiment.starts_on or _today()
+    problems = eligibility_problems(mouse, experiment, on=on)
+    if problems:
+        raise StudyError(f"{mouse.uid} {problems[0]}")
+
+    assignment = Assignment.objects.create(
+        experiment=experiment, group=group, mouse=mouse, assigned_on=on,
+        animal_label=animal_label, baseline_weight_g=baseline_weight_g)
+    emit("study.assigned", lab=experiment.lab, actor=actor, effective_date=on, mouse=mouse,
+         payload={"experiment": experiment.code, "group": group.name, "assignment": assignment.pk})
+    return assignment
+
+
+@transaction.atomic
+def exclude_mouse(assignment: Assignment, reason: str, *, on=None, actor=None) -> Assignment:
+    """Drop an animal from a study. The reason is required: exclusions belong in the report."""
+    reason = " ".join(str(reason or "").split())
+    if not reason:
+        raise StudyError("say why the animal is being excluded; it has to appear in the report")
+    assignment = _locked(assignment)
+    if assignment.status != ASSIGNED:
+        raise StudyError(f"{assignment.mouse.uid} is already {assignment.get_status_display().lower()}")
+    on = on or _today()
+    if on < assignment.assigned_on:
+        raise StudyError("an animal can't leave a study before it joined it")
+    assignment.status = Assignment.Status.EXCLUDED
+    assignment.ended_on = on
+    assignment.exclusion_reason = reason[:200]
+    assignment.save(update_fields=["status", "ended_on", "exclusion_reason", "updated_at"])
+    emit("study.excluded", lab=assignment.experiment.lab, actor=actor, effective_date=on,
+         mouse=assignment.mouse,
+         payload={"experiment": assignment.experiment.code, "group": assignment.group.name,
+                  "reason": assignment.exclusion_reason})
+    return assignment
+
+
+@transaction.atomic
+def complete_assignment(assignment: Assignment, *, on=None, actor=None) -> Assignment:
+    """Mark an animal's part of the study finished."""
+    assignment = _locked(assignment)
+    if assignment.status != ASSIGNED:
+        raise StudyError(f"{assignment.mouse.uid} is already {assignment.get_status_display().lower()}")
+    on = on or _today()
+    assignment.status = Assignment.Status.COMPLETED
+    assignment.ended_on = on
+    assignment.save(update_fields=["status", "ended_on", "updated_at"])
+    emit("study.completed", lab=assignment.experiment.lab, actor=actor, effective_date=on,
+         mouse=assignment.mouse,
+         payload={"experiment": assignment.experiment.code, "group": assignment.group.name})
+    return assignment
+
+
+@transaction.atomic
+def record_dose(assignment: Assignment, *, given_at: datetime | None = None, amount=None, units="",
+                route="", volume_ml=None, body_weight_g=None, actor=None, notes="") -> DosingEvent:
+    """Record a dose actually given. Timepoints for this animal count from this moment."""
+    assignment = _locked(assignment)
+    if assignment.status != ASSIGNED:
+        raise StudyError(f"{assignment.mouse.uid} is not on study "
+                         f"({assignment.get_status_display().lower()})")
+    if assignment.mouse.status != ALIVE:
+        raise StudyError(f"{assignment.mouse.uid} is not alive")
+    given_at = given_at or timezone.now()
+    if given_at > timezone.now():
+        raise StudyError("a dose can't be recorded in the future")
+
+    group = assignment.group
+    sequence = assignment.doses.count() + 1
+    dose = DosingEvent.objects.create(
+        assignment=assignment, given_at=given_at,
+        amount=group.dose if amount is None else amount,
+        units=units or group.dose_units, route=route or group.route,
+        volume_ml=volume_ml, body_weight_g=body_weight_g, sequence=sequence,
+        given_by=actor if getattr(actor, "is_authenticated", False) else None, notes=notes)
+    emit("dose.given", lab=assignment.experiment.lab, actor=actor,
+         effective_date=timezone.localdate(given_at), mouse=assignment.mouse,
+         payload={"experiment": assignment.experiment.code, "group": group.name,
+                  "amount": dose.amount, "units": dose.units, "route": dose.route,
+                  "sequence": sequence, "given_at": given_at.isoformat()})
+    return dose
+
+
+def collection_schedule(assignment: Assignment, *, dose: DosingEvent | None = None) -> list[dict]:
+    """When each planned timepoint falls for this animal, from the dose it was actually given.
+
+    Returns [] with no dose: nothing to count from, and guessing a clock time would be worse than
+    showing nothing.
+    """
+    dose = dose or assignment.doses.order_by("given_at").first()
+    if dose is None:
+        return []
+    taken = {s.timepoint_id for s in assignment.samples.all() if s.timepoint_id}
+    schedule = []
+    for timepoint in assignment.experiment.timepoints.all():
+        schedule.append({
+            "timepoint": timepoint.pk,
+            "label": timepoint.label,
+            "due_at": dose.given_at + timedelta(minutes=timepoint.minutes_after_dose),
+            "terminal": timepoint.terminal,
+            "collected": timepoint.pk in taken,
+        })
+    return schedule
+
+
+@transaction.atomic
+def collect_sample(mouse: Mouse, tissue: str, *, uid: str, collected_at: datetime | None = None,
+                   assignment: Assignment | None = None, timepoint: Timepoint | None = None,
+                   preservation=Sample.Preservation.SNAP_FROZEN, amount=None, amount_units="",
+                   barcode="", actor=None, notes="") -> Sample:
+    """Record something taken from an animal, tied to the dose its timepoint counts from."""
+    tissue = " ".join(str(tissue or "").split())
+    if not tissue:
+        raise StudyError("say which tissue was collected")
+    uid = str(uid or "").strip()
+    if not uid:
+        raise StudyError("every sample needs an ID")
+    collected_at = collected_at or timezone.now()
+    if collected_at > timezone.now():
+        raise StudyError("a sample can't be collected in the future")
+
+    dose = None
+    if assignment is not None:
+        if assignment.mouse_id != mouse.pk:
+            raise StudyError(f"{uid}: that assignment belongs to another animal")
+        if timepoint is not None and timepoint.experiment_id != assignment.experiment_id:
+            raise StudyError(f"{uid}: that timepoint belongs to another study")
+        # The dose the timepoint counts from: the last one given before collection.
+        dose = assignment.doses.filter(given_at__lte=collected_at).order_by("-given_at").first()
+    elif timepoint is not None:
+        raise StudyError(f"{uid}: a timepoint only means something with a study assignment")
+
+    if Sample.objects.filter(lab=mouse.lab, uid=uid).exists():
+        raise StudyError(f"sample ID {uid} is already used in this lab")
+
+    sample = Sample.objects.create(
+        lab=mouse.lab, uid=uid, barcode=barcode, mouse=mouse, assignment=assignment,
+        timepoint=timepoint, dose=dose, tissue=tissue, collected_at=collected_at,
+        preservation=preservation, amount=amount, amount_units=amount_units,
+        collected_by=actor if getattr(actor, "is_authenticated", False) else None, notes=notes)
+    emit("sample.collected", lab=mouse.lab, actor=actor,
+         effective_date=timezone.localdate(collected_at), mouse=mouse,
+         payload={"sample": uid, "tissue": tissue,
+                  "experiment": assignment.experiment.code if assignment else None,
+                  "timepoint": timepoint.label if timepoint else None,
+                  "minutes_after_dose": sample.minutes_after_dose()})
+    return sample
+
+
+@transaction.atomic
+def store_sample(sample: Sample, box: Box, position: str, *, actor=None) -> Sample:
+    """Put a sample in one square of a box. The square has to exist and has to be free."""
+    sample = _locked(sample)
+    position = (position or "").strip().upper()
+    if sample.status != Sample.Status.STORED:
+        raise StudyError(f"{sample.uid} is {sample.get_status_display().lower()} and can't be stored")
+    if box.rack.freezer.lab_id != sample.lab_id:
+        raise StudyError(f"{box} belongs to another lab")
+    if not box.position_exists(position):
+        raise StudyError(f"{position or 'that position'} is not a square in {box} "
+                         f"({box.rows} x {box.columns})")
+    taken = Sample.objects.filter(box=box, position=position).exclude(pk=sample.pk).first()
+    if taken is not None:
+        raise StudyError(f"{box} {position} already holds {taken.uid}")
+
+    previous = sample.location
+    sample.box, sample.position = box, position
+    sample.save(update_fields=["box", "position", "updated_at"])
+    emit("sample.stored", lab=sample.lab, actor=actor, mouse=sample.mouse,
+         payload={"sample": sample.uid, "from": previous, "to": sample.location})
+    return sample
+
+
+@transaction.atomic
+def use_sample(sample: Sample, *, status=Sample.Status.USED_UP, reason="", actor=None) -> Sample:
+    """Mark a sample used up, discarded or shipped, and free its square."""
+    sample = _locked(sample)
+    if status == Sample.Status.STORED:
+        raise StudyError("use store_sample to put a sample back into a box")
+    if sample.status != Sample.Status.STORED:
+        raise StudyError(f"{sample.uid} is already {sample.get_status_display().lower()}")
+    previous = sample.location
+    sample.status = status
+    sample.box, sample.position = None, ""          # frees the square for the next sample
+    if reason:
+        sample.notes = f"{sample.notes}\n{reason}".strip()
+    sample.save(update_fields=["status", "box", "position", "notes", "updated_at"])
+    emit("sample.used", lab=sample.lab, actor=actor, mouse=sample.mouse,
+         payload={"sample": sample.uid, "status": status, "freed": previous, "reason": reason})
+    return sample

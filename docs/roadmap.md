@@ -25,7 +25,7 @@ Build order (each step: build, test-engineer, the matching reviewer, then a demo
 | 2 | **Done 2026-12-11.** External sources (addons/external_sources): MGI recombinase report, PubMed/Europe PMC, IMSR link-out only; allow-listed hosts, caching, pacing, recorded fixtures, terms in SOURCES.md | external-data, security-reviewer |
 | 3 | **Done 2026-12-11.** Assistant core on Bedrock (addons/assistant_core: tool loop, citation checking) + Line Explorer (addons/line_explorer, /lines) | assistant-builder, frontend-builder, security-reviewer |
 | 4 | Strain Finder (IMSR, JAX, vendor link-outs; "already in colony" check; wish list) | external-data, assistant-builder, frontend-builder |
-| 5 | Experiments add-on models: experiment, group, assignment, dosing, timepoint, sample, storage | main session, study-design-reviewer, colony-domain-reviewer |
+| 5 | **Done 2026-12-11.** Experiments add-on (addons/experiments): experiment, group, assignment, dosing, timepoint, sample, freezer/rack/box storage, with services, events and admin | main session, study-design-reviewer, colony-domain-reviewer |
 | 6 | Cohort builder + experiment log screens | frontend-builder, study-design-reviewer |
 | 7 | PK assistant (PubChem, ChEMBL, PubMed) and dose-group drafts | external-data, assistant-builder, pharmacology-reviewer |
 | 8 | Demo seed data for the story, rehearsal, slides | main session |

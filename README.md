@@ -83,6 +83,8 @@ addons/external_sources/  the only code that talks to outside sites: MGI, Europe
                       (allow-listed hosts, caching, pacing; terms recorded in SOURCES.md)
 addons/assistant_core/    Claude on Bedrock: the tool loop and the citation check
 addons/line_explorer/     Line Explorer: where a driver line is active (see Line Explorer)
+addons/experiments/       in vivo studies: experiments, groups, assignments, dosing,
+                      timepoints, samples, and freezer > rack > box storage
 addons/example_addon/ template add-on: webhook notifications and a custom rule
 config/             settings (all from environment variables), URLs, health check
 .claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)

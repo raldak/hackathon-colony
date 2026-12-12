@@ -15,6 +15,8 @@ Kinds emitted by colony.services:
   litter.weaned  litter.lost  litter.paternity_confirmed  task.completed  task.dismissed
   record.edited  mouse.imported  genotype.pending  mating.sire_added  mating.sire_removed
   import.committed  import.decided  import.discarded (addons.importer)
+  experiment.created  experiment.started  experiment.closed  study.assigned  study.excluded
+  study.completed  dose.given  sample.collected  sample.stored  sample.used (addons.experiments)
 
 Imported exits (services.import_mouse) emit mouse.exited with payload imported=True and skip
 record_exit's checks (cage occupancy, open tasks), because the animal left before the colony
