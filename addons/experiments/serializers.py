@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from .models import (Assignment, Box, DosingEvent, Experiment, Freezer, Group, HistologyPrep,
-                     Rack, Sample, Timepoint)
+from .models import (Assignment, AssaySession, Box, DosingEvent, Experiment, Freezer, Group,
+                     HistologyPrep, Measurement, Rack, Sample, Timepoint)
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -255,3 +255,65 @@ class UseIn(serializers.Serializer):
     status = serializers.ChoiceField(choices=[Sample.Status.USED_UP, Sample.Status.DISCARDED,
                                               Sample.Status.SHIPPED])
     reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+class AssaySessionSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    readings = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AssaySession
+        fields = ("id", "experiment", "kind", "kind_label", "label", "title", "performed_on",
+                  "fast_hours", "challenge_dose", "challenge_units", "route", "readings", "notes")
+        read_only_fields = ("experiment",)
+
+    def get_readings(self, session) -> int:
+        return session.measurements.count()
+
+
+class MeasurementSerializer(serializers.ModelSerializer):
+    mouse_uid = serializers.CharField(source="assignment.mouse.uid", read_only=True)
+    group_label = serializers.CharField(source="assignment.group.label", read_only=True)
+
+    class Meta:
+        model = Measurement
+        fields = ("id", "assignment", "mouse_uid", "group_label", "measure", "value", "units",
+                  "recorded_on", "session", "minutes", "notes")
+        read_only_fields = fields
+
+
+class MeasurementRowIn(serializers.Serializer):
+    assignment = serializers.IntegerField()
+    measure = serializers.CharField(max_length=30)
+    value = serializers.FloatField()
+    units = serializers.CharField(max_length=16, required=False, allow_blank=True, default="")
+    recorded_on = serializers.DateField(required=False, allow_null=True)
+    minutes = serializers.IntegerField(required=False, allow_null=True)
+    notes = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+class MeasurementsIn(serializers.Serializer):
+    """A screen's worth of readings. All of them land, or none do."""
+    session = serializers.IntegerField(required=False, allow_null=True)
+    rows = MeasurementRowIn(many=True)
+
+    def validate_rows(self, rows):
+        if not rows:
+            raise serializers.ValidationError("nothing to record")
+        if len(rows) > 500:
+            raise serializers.ValidationError("too many readings in one go; send 500 at most")
+        return rows
+
+
+class AssaySessionIn(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=AssaySession.Kind.values,
+                                   default=AssaySession.Kind.GTT)
+    label = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
+    performed_on = serializers.DateField()
+    fast_hours = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    challenge_dose = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    challenge_units = serializers.CharField(max_length=20, required=False, allow_blank=True,
+                                            default="g/kg")
+    route = serializers.ChoiceField(choices=Group.Route.values, required=False, allow_blank=True,
+                                    default="")
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")

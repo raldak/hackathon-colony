@@ -19,6 +19,12 @@
   POST      /api/samples/{id}/histology/           send a sample to histology
   GET       /api/histology/                        what is in fixative, in a block, or on a slide
   POST      /api/histology/{id}/advance/           move a prep to its next stage
+  GET       /api/experiments/measures/             the measures the entry grid offers
+  GET       /api/experiments/{id}/series/          one measure, summarized by group, for a chart
+  GET       /api/experiments/{id}/measured/        which measures this study holds
+  POST      /api/experiments/{id}/measurements/    record a screen's worth of readings
+  GET/POST  /api/assay-sessions/                   GTTs, ITTs and other challenge runs
+  GET       /api/assay-sessions/{id}/series/       one session's curves, with the area under them
 
 Every write goes through addons.experiments.services or .cohort, never through a serializer's
 save(), so the study invariants and the event trail always apply.
@@ -37,13 +43,16 @@ from colony.models import Lab, Mouse
 
 from . import cohort as cohort_builder
 from . import services
+from . import measures as measure_catalogue
 from . import tissues as tissue_catalogue
-from .models import (Assignment, Box, Experiment, Freezer, Group, HistologyPrep, Rack, Sample,
-                     Timepoint)
+from .models import (Assignment, AssaySession, Box, Experiment, Freezer, Group, HistologyPrep,
+                     Rack, Sample, Timepoint)
 from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
                           DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, FreezerSerializer,
-                          GroupSerializer, HistologyIn, HistologySerializer, HistologyStageIn,
-                          RackSerializer, SampleSerializer, StoreIn, TimepointSerializer, UseIn)
+                          AssaySessionIn, AssaySessionSerializer, GroupSerializer, HistologyIn,
+                          HistologySerializer, HistologyStageIn, MeasurementSerializer,
+                          MeasurementsIn, RackSerializer, SampleSerializer, StoreIn,
+                          TimepointSerializer, UseIn)
 
 
 def _checked(form_class, request):
@@ -146,6 +155,100 @@ class ExperimentViewSet(LabScoped, viewsets.ModelViewSet):
         except services.StudyError as exc:
             return _study_error(exc)
         return Response(ExperimentSerializer(experiment).data)
+
+    # ---- measurements -----------------------------------------------------
+
+    @action(detail=False, methods=["get"])
+    def measures(self, request):
+        """The catalogue the entry grid offers. Static, so it needs no study and no database."""
+        self.request_lab("viewer")
+        return Response({"groups": measure_catalogue.groups(),
+                         "curve_minutes": measure_catalogue.DEFAULT_CURVE_MINUTES})
+
+    @action(detail=True, methods=["get"])
+    def measured(self, request, pk=None):
+        """Which measures this study actually holds, so the picker offers only live ones."""
+        return Response({"measured": services.measured_in(self.get_object())})
+
+    @action(detail=True, methods=["get"])
+    def series(self, request, pk=None):
+        experiment = self.get_object()
+        measure = request.query_params.get("measure", "")
+        if not measure:
+            return Response({"detail": "say which measure"}, status=status.HTTP_400_BAD_REQUEST)
+        session = None
+        if request.query_params.get("session"):
+            session = experiment.assay_sessions.filter(
+                pk=request.query_params["session"]).first()
+            if session is None:
+                return Response({"detail": "unknown session"},
+                                status=status.HTTP_400_BAD_REQUEST)
+        return Response(services.series(experiment, measure, session=session))
+
+    @action(detail=True, methods=["post"])
+    def measurements(self, request, pk=None):
+        experiment = self.get_object()
+        self.request_lab("member")
+        wanted = _checked(MeasurementsIn, request)
+        session = None
+        if wanted.get("session"):
+            session = experiment.assay_sessions.filter(pk=wanted["session"]).first()
+            if session is None:
+                return Response({"detail": "unknown session"},
+                                status=status.HTTP_400_BAD_REQUEST)
+        try:
+            written = services.record_many(experiment, wanted["rows"], session=session,
+                                           actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response({"recorded": len(written),
+                         "measurements": MeasurementSerializer(written, many=True).data},
+                        status=status.HTTP_201_CREATED)
+
+
+class AssaySessionViewSet(LabScoped, viewsets.ModelViewSet):
+    """GTTs, ITTs and other challenge runs.
+
+    A session is a plan plus a date, so it is ordinary CRUD like groups and timepoints — but its
+    readings are records, and deleting a session would take them with it. So a session holding
+    readings cannot be removed.
+    """
+
+    queryset = (AssaySession.objects.select_related("experiment", "experiment__lab")
+                .prefetch_related("measurements"))
+    serializer_class = AssaySessionSerializer
+    lab_path = "experiment__lab"
+    write_role = "member"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        experiment = self.request.query_params.get("experiment")
+        return qs.filter(experiment=experiment) if experiment else qs
+
+    def create(self, request, *args, **kwargs):
+        lab = self.request_lab("member")
+        experiment = Experiment.objects.filter(pk=request.data.get("experiment"),
+                                               lab=lab).first()
+        if experiment is None:
+            return Response({"detail": "unknown study"}, status=status.HTTP_400_BAD_REQUEST)
+        wanted = _checked(AssaySessionIn, request)
+        session = AssaySession.objects.create(experiment=experiment, **wanted)
+        return Response(AssaySessionSerializer(session).data, status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, *args, **kwargs):
+        session = self.get_object()
+        if session.measurements.exists():
+            return Response(
+                {"detail": f"{session} holds readings, so removing it would delete them. "
+                           f"Leave it, or clear its readings first."},
+                status=status.HTTP_400_BAD_REQUEST)
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=["get"])
+    def series(self, request, pk=None):
+        session = self.get_object()
+        measure = request.query_params.get("measure", "glucose")
+        return Response(services.series(session.experiment, measure, session=session))
 
 
 class StudyDesignViewSet(LabScoped, viewsets.ModelViewSet):
@@ -475,3 +578,4 @@ router.register("freezers", FreezerViewSet)
 router.register("racks", RackViewSet)
 router.register("boxes", BoxViewSet)
 router.register("histology", HistologyViewSet)
+router.register("assay-sessions", AssaySessionViewSet)

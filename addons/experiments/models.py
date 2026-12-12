@@ -449,3 +449,100 @@ class HistologyPrep(Stamped):
 
     def stain_list(self) -> list[str]:
         return [s.strip() for s in self.stains.split(",") if s.strip()]
+
+
+class AssaySession(Stamped):
+    """One run of a challenge test across a study's animals — a GTT, an ITT.
+
+    A session exists because the readings in a tolerance test only mean something together. A
+    glucose of 320 mg/dL is uninterpretable; 320 at t=30 after 2 g/kg glucose following a 6 hour
+    fast is a result. The fast, the challenge and the route are properties of the session rather
+    than of each reading, so they are recorded once and cannot disagree between timepoints.
+
+    The study owns the session, not the animal: every animal on the study is read in the same run,
+    and that shared clock is what makes the curves comparable.
+    """
+
+    class Kind(models.TextChoices):
+        GTT = "gtt", "Glucose tolerance test"
+        ITT = "itt", "Insulin tolerance test"
+        PTT = "ptt", "Pyruvate tolerance test"
+        MEAL = "meal", "Meal tolerance test"
+        OTHER = "other", "Other challenge"
+
+    experiment = models.ForeignKey(Experiment, on_delete=models.CASCADE,
+                                   related_name="assay_sessions")
+    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.GTT)
+    label = models.CharField(max_length=60, blank=True,
+                             help_text="e.g. 'GTT week 8'; the kind and date are used if blank")
+    performed_on = models.DateField()
+    fast_hours = models.FloatField(null=True, blank=True,
+                                   help_text="Hours fasted before the challenge")
+    challenge_dose = models.FloatField(null=True, blank=True)
+    challenge_units = models.CharField(max_length=20, blank=True, default="g/kg")
+    route = models.CharField(max_length=10, choices=Group.Route.choices, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["performed_on", "pk"]
+        indexes = [models.Index(fields=["experiment", "performed_on"])]
+
+    def __str__(self):
+        return self.label or f"{self.get_kind_display()} {self.performed_on}"
+
+    @property
+    def title(self) -> str:
+        return str(self)
+
+
+class Measurement(Stamped):
+    """One number read from one animal on one day.
+
+    Everything a metabolic study collects fits here: a daily body weight, a food intake, a glucose
+    at t=30 in a tolerance test, an ALT at necropsy. What separates them is the measure's shape
+    (see measures.py), the session a curve belongs to, and the minutes within it.
+
+    Tied to the Assignment rather than the Mouse on purpose. A number recorded during a study
+    belongs to that study: the same animal could be on another study later, and a body weight
+    curve that silently merged two studies would be worse than no curve.
+
+    Values are not range-checked. A glucose of 600 is a finding, not a typo to reject, and an app
+    that refuses to record what the meter said teaches people to write it on their hand instead.
+    """
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.PROTECT,
+                                   related_name="measurements")
+    measure = models.CharField(max_length=30, help_text="A key from measures.CATALOGUE, or your own")
+    value = models.FloatField()
+    units = models.CharField(max_length=16, blank=True)
+    recorded_on = models.DateField()
+    session = models.ForeignKey(AssaySession, on_delete=models.CASCADE, null=True, blank=True,
+                                related_name="measurements")
+    minutes = models.IntegerField(null=True, blank=True,
+                                  help_text="Minutes after the challenge, inside a session")
+    recorded_by = models.ForeignKey(USER, on_delete=models.SET_NULL, null=True, blank=True)
+    notes = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["recorded_on", "minutes", "pk"]
+        constraints = [
+            # One reading per animal per measure per day, outside a session. Weighing an animal
+            # twice on one day is a correction, not a second data point, so the service overwrites
+            # rather than letting two values sit in the same place on a chart.
+            models.UniqueConstraint(fields=["assignment", "measure", "recorded_on"],
+                                    condition=Q(session__isnull=True),
+                                    name="uniq_daily_measurement"),
+            # Inside a session, one reading per timepoint.
+            models.UniqueConstraint(fields=["assignment", "session", "measure", "minutes"],
+                                    condition=Q(session__isnull=False),
+                                    name="uniq_session_measurement"),
+            models.CheckConstraint(condition=Q(session__isnull=True) | Q(minutes__isnull=False),
+                                   name="session_measurement_has_minutes"),
+        ]
+        indexes = [
+            models.Index(fields=["assignment", "measure"]),
+            models.Index(fields=["session", "measure"]),
+        ]
+
+    def __str__(self):
+        return f"{self.assignment.mouse.uid} {self.measure} {self.value}{self.units}"

@@ -21,8 +21,9 @@ from django.utils import timezone
 from colony.events import emit
 from colony.models import Mouse
 
-from .models import (Assignment, Box, DosingEvent, Experiment, Group, HistologyPrep, Sample,
-                     Timepoint)
+from . import measures
+from .models import (Assignment, AssaySession, Box, DosingEvent, Experiment, Group, HistologyPrep,
+                     Measurement, Sample, Timepoint)
 
 ALIVE = Mouse.Status.ALIVE
 ASSIGNED = Assignment.Status.ASSIGNED
@@ -410,3 +411,199 @@ def advance_histology(prep: HistologyPrep, *, stage: str, out_of_fixative_at: da
          payload={"sample": prep.sample.uid, "stage": prep.get_stage_display(),
                   "hours_in_fixative": prep.hours_in_fixative(), "block": prep.block})
     return prep
+
+
+# ---------------------------------------------------------------------------
+# Measurements: the numbers a study collects while it runs.
+# ---------------------------------------------------------------------------
+
+@transaction.atomic
+def record_measurement(assignment: Assignment, measure: str, value: float, *,
+                       recorded_on=None, units="", session: AssaySession | None = None,
+                       minutes: int | None = None, actor=None, notes="") -> Measurement:
+    """Record one reading, or correct the one already in that slot.
+
+    Re-recording the same animal, measure and day is a correction rather than a second data point,
+    so it overwrites. Someone who weighs an animal, misreads the scale and weighs again wants one
+    weight for that day; two would put two dots on one x and quietly change the group mean.
+
+    The old value is not thrown away silently: the correction is an event, with what it replaced.
+    """
+    measure = (measure or "").strip().lower().replace(" ", "_")
+    if not measure:
+        raise StudyError("say what was measured")
+    if value is None:
+        raise StudyError(f"{measure} needs a value")
+    value = float(value)
+    recorded_on = recorded_on or timezone.localdate()
+    units = units or measures.units_of(measure)
+
+    if session is not None:
+        if session.experiment_id != assignment.experiment_id:
+            raise StudyError("that session belongs to another study")
+        if minutes is None:
+            raise StudyError("a reading inside a session needs its timepoint in minutes")
+        recorded_on = session.performed_on
+        lookup = dict(assignment=assignment, session=session, measure=measure, minutes=minutes)
+    else:
+        if minutes is not None:
+            raise StudyError("minutes only mean something inside a challenge session")
+        lookup = dict(assignment=assignment, session=None, measure=measure,
+                      recorded_on=recorded_on)
+
+    existing = Measurement.objects.filter(**lookup).first()
+    if existing is not None:
+        was = existing.value
+        if was == value and existing.units == units:
+            return existing
+        existing.value = value
+        existing.units = units
+        if notes:
+            existing.notes = notes
+        existing.save(update_fields=["value", "units", "notes", "updated_at"])
+        emit("measurement.corrected", lab=assignment.experiment.lab, actor=actor,
+             mouse=assignment.mouse, effective_date=recorded_on,
+             payload={"experiment": assignment.experiment.code, "measure": measure,
+                      "was": was, "now": value, "units": units})
+        return existing
+
+    reading = Measurement.objects.create(
+        assignment=assignment, measure=measure, value=value, units=units,
+        recorded_on=recorded_on, session=session, minutes=minutes, notes=notes,
+        recorded_by=actor if getattr(actor, "is_authenticated", False) else None)
+    emit("measurement.recorded", lab=assignment.experiment.lab, actor=actor,
+         mouse=assignment.mouse, effective_date=recorded_on,
+         payload={"experiment": assignment.experiment.code, "measure": measure,
+                  "value": value, "units": units,
+                  "session": str(session) if session else None, "minutes": minutes})
+    return reading
+
+
+@transaction.atomic
+def record_many(experiment: Experiment, rows: list[dict], *, session: AssaySession | None = None,
+                actor=None) -> list[Measurement]:
+    """A whole screen's worth of readings in one transaction.
+
+    All or nothing on purpose. Half a weighing round written and half refused leaves a chart that
+    looks complete and is not, which is worse than an error message.
+    """
+    written = []
+    for row in rows:
+        assignment = Assignment.objects.filter(pk=row.get("assignment"),
+                                               experiment=experiment).first()
+        if assignment is None:
+            raise StudyError(f"animal {row.get('assignment')} is not on this study")
+        written.append(record_measurement(
+            assignment, row["measure"], row["value"], units=row.get("units", ""),
+            recorded_on=row.get("recorded_on"), session=session, minutes=row.get("minutes"),
+            notes=row.get("notes", ""), actor=actor))
+    return written
+
+
+def _summarize(values: list[float]) -> dict:
+    """Mean, SD, SEM and n for one group at one x.
+
+    SEM rather than SD on the chart, because the question a group curve answers is "do these
+    groups differ", and that is a question about the means. Both are returned: the table view
+    shows SD, and somebody checking the figure should not have to recompute it.
+    """
+    n = len(values)
+    if n == 0:
+        return {"n": 0, "mean": None, "sd": None, "sem": None}
+    mean = sum(values) / n
+    if n == 1:
+        return {"n": 1, "mean": mean, "sd": None, "sem": None}
+    variance = sum((v - mean) ** 2 for v in values) / (n - 1)
+    sd = variance ** 0.5
+    return {"n": n, "mean": mean, "sd": sd, "sem": sd / (n ** 0.5)}
+
+
+def area_under_curve(points: list[tuple[float, float]]) -> float | None:
+    """Trapezoidal AUC over (minutes, value) pairs.
+
+    The number people actually report from a tolerance test. Computed from the raw baseline, not
+    the incremental one: both are used in the literature, they differ, and quietly picking one
+    would make this figure disagree with the paper it ends up in. The app says which it used.
+    """
+    points = sorted((x, y) for x, y in points if x is not None and y is not None)
+    if len(points) < 2:
+        return None
+    total = 0.0
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        total += (x1 - x0) * (y0 + y1) / 2
+    return total
+
+
+def series(experiment: Experiment, measure: str, *, session: AssaySession | None = None) -> dict:
+    """Everything a chart needs for one measure, already grouped.
+
+    Summarizing on the server rather than in the browser is deliberate: the group means in the
+    figure and the group means in an export then come from one piece of code, so a paper and a
+    screen cannot disagree about what the mean was.
+    """
+    measure = (measure or "").strip().lower().replace(" ", "_")
+    shape = "curve" if session is not None else measures.shape_of(measure)
+    readings = (Measurement.objects
+                .filter(assignment__experiment=experiment, measure=measure,
+                        session=session, assignment__status=Assignment.Status.ASSIGNED)
+                .select_related("assignment", "assignment__group", "assignment__mouse"))
+
+    units = next((r.units for r in readings if r.units), measures.units_of(measure))
+    # x is the day for a longitudinal measure, the minutes for a curve, and nothing for an
+    # endpoint, where every animal is one dot in its group.
+    buckets: dict[int, dict] = {}
+    for reading in readings:
+        group = reading.assignment.group
+        slot = buckets.setdefault(group.pk, {
+            "group": group.pk,
+            "label": group.label,
+            "code": group.code,
+            "is_control": group.is_control,
+            "points": {},
+            "animals": [],
+        })
+        x = (reading.minutes if shape == "curve"
+             else reading.recorded_on.isoformat() if shape == "longitudinal"
+             else None)
+        slot["points"].setdefault(x, []).append(reading.value)
+        slot["animals"].append({"assignment": reading.assignment_id,
+                                "uid": reading.assignment.mouse.uid,
+                                "x": x, "value": reading.value})
+
+    out = []
+    for group in experiment.groups.all():
+        slot = buckets.get(group.pk)
+        if slot is None:
+            continue
+        points = [{"x": x, "values": sorted(values), **_summarize(values)}
+                  for x, values in sorted(slot["points"].items(),
+                                          key=lambda kv: (kv[0] is None, kv[0]))]
+        entry = {k: slot[k] for k in ("group", "label", "code", "is_control")}
+        entry["points"] = points
+        entry["animals"] = slot["animals"]
+        if shape == "curve":
+            entry["auc"] = area_under_curve([(p["x"], p["mean"]) for p in points])
+        out.append(entry)
+
+    return {
+        "measure": measure,
+        "label": measures.label_of(measure),
+        "units": units,
+        "shape": shape,
+        "blinded": experiment.blinded,
+        "auc_basis": "raw, trapezoidal" if shape == "curve" else None,
+        "groups": out,
+    }
+
+
+def measured_in(experiment: Experiment) -> list[dict]:
+    """Which measures this study actually holds, so the UI offers only those with data."""
+    rows = (Measurement.objects
+            .filter(assignment__experiment=experiment)
+            .values_list("measure", "session_id").distinct())
+    seen: dict[str, set] = {}
+    for measure, session_id in rows:
+        seen.setdefault(measure, set()).add(session_id)
+    return [{"measure": m, "label": measures.label_of(m), "units": measures.units_of(m),
+             "shape": measures.shape_of(m), "sessions": sorted(s for s in ids if s)}
+            for m, ids in sorted(seen.items())]
