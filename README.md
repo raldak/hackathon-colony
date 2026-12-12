@@ -347,3 +347,7 @@ Phase 0 reviews, and the policy questions for the PI, are in `docs/phase0-review
 Husbandry numbers in `ColonyPolicy` are common defaults, not regulations: set them to your
 institution's IACUC policies. Before any real colony data enters the system, check Scripps Policy
 708 on acceptable AI use.
+
+`docs/going-live.md` is the running order for deploying it, and for putting it to work in a real
+lab — including the smallest version that needs no cloud and no budget. `docs/aws.md` is the
+architecture it builds.
