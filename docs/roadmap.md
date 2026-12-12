@@ -27,7 +27,7 @@ Build order (each step: build, test-engineer, the matching reviewer, then a demo
 | 4 | **Done 2026-12-11.** Strain Finder (addons/strain_finder, /strains): IMPC products by repository, "already in colony" check, wish list; IMSR and MGI as link-outs | external-data, assistant-builder, frontend-builder |
 | 5 | **Done 2026-12-11.** Experiments add-on (addons/experiments): experiment, group, assignment, dosing, timepoint, sample, freezer/rack/box storage, with services, events and admin | main session, study-design-reviewer, colony-domain-reviewer |
 | 6 | **Done 2026-12-11.** Cohort builder (eligibility, seeded stratified randomization, propose-then-confirm) + study screens at /studies | frontend-builder, study-design-reviewer |
-| 7 | PK assistant (PubChem, ChEMBL, PubMed) and dose-group drafts | external-data, assistant-builder, pharmacology-reviewer |
+| 7 | **Done 2026-12-11.** PK assistant (addons/pk_assistant, /pk): PubChem + ChEMBL + Europe PMC, cited doses and PK, dose-group drafts a person confirms | external-data, assistant-builder, pharmacology-reviewer |
 | 8 | Demo seed data for the story, rehearsal, slides | main session |
 
 Cut from the bottom if time runs short; steps 1, 3, 5 and 6 are the minimum demo.

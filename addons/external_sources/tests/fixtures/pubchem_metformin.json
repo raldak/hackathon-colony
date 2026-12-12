@@ -1,0 +1,14 @@
+{
+  "PropertyTable": {
+    "Properties": [
+      {
+        "CID": 4091,
+        "MolecularFormula": "C4H11N5",
+        "MolecularWeight": "129.16",
+        "ConnectivitySMILES": "CN(C)C(=N)N=C(N)N",
+        "InChIKey": "XZWYZXLIPXDOLR-UHFFFAOYSA-N",
+        "IUPACName": "3-(diaminomethylidene)-1,1-dimethylguanidine"
+      }
+    ]
+  }
+}

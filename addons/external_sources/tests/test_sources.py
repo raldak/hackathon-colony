@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
-from addons.external_sources import europepmc, http, impc, mgi
+from addons.external_sources import chembl, europepmc, http, impc, mgi, pubchem
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -111,6 +111,50 @@ class ImpcTests(OfflineTestCase):
         self.assertIn("marker_symbol", url)
         self.assertIn("Mfn2", url)
         self.assertTrue(url.startswith("https://www.ebi.ac.uk/"))
+
+
+class PubChemTests(OfflineTestCase):
+    def test_a_name_becomes_one_identified_compound(self):
+        self.serve((FIXTURES / "pubchem_metformin.json").read_bytes(),
+                   (FIXTURES / "pubchem_metformin_synonyms.json").read_bytes())
+        compound = pubchem.lookup("metformin")
+        self.assertEqual(compound.cid, 4091)
+        self.assertEqual(compound.formula, "C4H11N5")
+        self.assertEqual(compound.weight, "129.16")
+        self.assertTrue(compound.smiles, "PubChem renamed this field; both spellings are read")
+        self.assertIn("4091", compound.url)
+        self.assertIn("metformin", [name.lower() for name in compound.synonyms])
+
+    def test_a_name_pubchem_does_not_know_says_so(self):
+        self.serve(b'{"PropertyTable": {"Properties": []}}')
+        with self.assertRaises(http.SourceError):
+            pubchem.lookup("syn-not-a-compound")
+
+    def test_losing_the_synonyms_does_not_lose_the_identity(self):
+        self.serve((FIXTURES / "pubchem_metformin.json").read_bytes(), b"<html>down</html>")
+        compound = pubchem.lookup("metformin")
+        self.assertEqual(compound.cid, 4091)
+        self.assertEqual(compound.synonyms, [])
+
+
+class ChemblTests(OfflineTestCase):
+    def test_reads_development_status_and_routes(self):
+        molecules = chembl.parse_search((FIXTURES / "chembl_metformin.json").read_bytes())
+        first = molecules[0]
+        self.assertEqual(first.chembl_id, "CHEMBL1431")
+        self.assertEqual(first.phase, "approved", "4.0 is shown as a word, not a number")
+        self.assertEqual(first.first_approval, 1995)
+        self.assertTrue(first.black_box_warning)
+        self.assertEqual(first.routes, ["oral"])
+        self.assertIn("CHEMBL1431", first.url)
+
+    def test_nothing_found_is_an_empty_answer(self):
+        self.serve(b'{"molecules": []}')
+        self.assertIsNone(chembl.lookup("syn-not-a-compound"))
+
+    def test_an_unreadable_reply_is_a_clear_error(self):
+        with self.assertRaises(http.SourceError):
+            chembl.parse_search(b"<html>down for maintenance</html>")
 
 
 class HttpTests(OfflineTestCase):

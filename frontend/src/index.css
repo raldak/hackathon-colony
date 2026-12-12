@@ -363,3 +363,22 @@ ul.plain > li:last-child { border-bottom: none; }
 .wish-list li.dropped { opacity: 0.55; }
 .wish-list .row-actions { display: flex; gap: 0.35rem; margin-top: 0.3rem; }
 .wish-list .row-actions button { min-height: 0; padding: 0.25rem 0.7rem; font-size: 0.82rem; }
+
+/* ---- PK assistant ------------------------------------------------------ */
+.pk .results h2, .pk .draft h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 0.3rem;
+  margin: 1.5rem 0 0.6rem; }
+.pk .draft h3 { font-size: 0.95rem; margin: 1rem 0 0.4rem; }
+.pk .sample-table td { vertical-align: top; }
+.danger-note { background: #fdecec; border: 1px solid #f0b4b4; color: #8a1f1f;
+  border-radius: var(--radius); padding: 0.6rem 0.9rem; margin: 1rem 0 0.4rem; font-size: 0.9rem; }
+.unverified { color: #8a1f1f; font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.04em; }
+tr.unsupported td, li.unsupported { opacity: 0.7; }
+tr.unsupported td:first-child strong { text-decoration: line-through; }
+.draft { margin-top: 2rem; border-top: 2px solid var(--line); padding-top: 0.5rem; }
+.draft .confirm { background: var(--bg); border-radius: var(--radius); padding: 0.9rem;
+  display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; margin-top: 0.8rem; }
+.draft .checks li { padding-left: 1.4rem; position: relative; }
+.draft .checks li::before { content: '☐'; position: absolute; left: 0; color: var(--muted); }
+.run-note { margin-top: 1.5rem; }

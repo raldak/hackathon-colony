@@ -1,0 +1,54 @@
+{
+ "molecules": [
+  {
+   "molecule_chembl_id": "CHEMBL1431",
+   "pref_name": "METFORMIN",
+   "max_phase": "4.0",
+   "first_approval": 1995,
+   "withdrawn_flag": false,
+   "black_box_warning": 1,
+   "molecule_type": "Small molecule",
+   "oral": true,
+   "parenteral": false,
+   "topical": false,
+   "molecule_properties": {
+    "alogp": "-1.03",
+    "aromatic_rings": 0,
+    "full_molformula": "C4H11N5",
+    "full_mwt": "129.17",
+    "hba": 2,
+    "hbd": 4,
+    "heavy_atoms": 9,
+    "mw_freebase": "129.17",
+    "np_likeness_score": "0.07",
+    "num_ro5_violations": 0,
+    "psa": "88.99",
+    "qed_weighted": "0.25",
+    "ro3_pass": "N",
+    "rtb": 0
+   },
+   "molecule_synonyms": [
+    {
+     "molecule_synonym": "LA-6023",
+     "syn_type": "RESEARCH_CODE",
+     "synonyms": "LA-6023"
+    },
+    {
+     "molecule_synonym": "Metformin",
+     "syn_type": "ATC",
+     "synonyms": "METFORMIN"
+    },
+    {
+     "molecule_synonym": "Metformin",
+     "syn_type": "BAN",
+     "synonyms": "METFORMIN"
+    },
+    {
+     "molecule_synonym": "Metformin",
+     "syn_type": "INN",
+     "synonyms": "METFORMIN"
+    }
+   ]
+  }
+ ]
+}

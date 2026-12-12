@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import re
 
-ID_PATTERN = re.compile(r"\b(?:PMID:?\s*(\d{4,9})|(MGI:\d{3,9}))\b", re.IGNORECASE)
+# The identifier kinds the sources hand back: PubMed, MGI, PubChem and ChEMBL. A bare number is
+# read as a PMID, because that is the only one the model writes without its prefix.
+ID_PATTERN = re.compile(r"\b(?:PMID:?\s*(\d{4,9})|(MGI:\d{3,9})|(CID:?\s*\d{1,9})|(CHEMBL\d{1,9}))\b",
+                        re.IGNORECASE)
 
 
 def normalize(raw: str) -> str | None:
@@ -19,7 +22,13 @@ def normalize(raw: str) -> str | None:
     match = ID_PATTERN.fullmatch(text) or ID_PATTERN.search(text)
     if not match:
         return None
-    return f"PMID:{match.group(1)}" if match.group(1) else match.group(2).upper()
+    if match.group(1):
+        return f"PMID:{match.group(1)}"
+    if match.group(2):
+        return match.group(2).upper()
+    if match.group(3):                      # CID 4091, CID:4091, cid: 4091 -> CID:4091
+        return "CID:" + re.sub(r"\D", "", match.group(3))
+    return match.group(4).upper()
 
 
 def validate(answer: dict, allowed: set[str], claim_lists: tuple[str, ...]) -> tuple[dict, list[str]]:

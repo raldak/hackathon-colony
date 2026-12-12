@@ -422,3 +422,75 @@ export type WishListEntry = {
   added_by_name: string
   created_at: string
 }
+
+// ── PK assistant ────────────────────────────────────────────────────────────
+
+export type PkDose = {
+  statement: string
+  species: string
+  strain?: string
+  route: string
+  vehicle?: string
+  purpose?: string
+  tolerability?: string
+  citations: string[]
+  supported?: boolean
+}
+
+export type PkParameter = {
+  parameter: string
+  value: string
+  species: string
+  route?: string
+  dose?: string
+  citations: string[]
+  supported?: boolean
+}
+
+export type DraftGroup = {
+  name: string
+  is_control: boolean
+  treatment: string
+  dose: number | null
+  dose_units: string
+  route: string
+  route_code: string
+  vehicle: string
+  schedule: string
+  citations: string[]
+}
+
+export type DoseDraft = {
+  compound: string
+  route: string
+  route_code: string
+  groups: DraftGroup[]
+  basis: { statement: string; strain: string; purpose: string; tolerability: string; citations: string[] }[]
+  warnings: string[]
+  set_aside: { route: string; doses: number }[]
+  confirm_before_use: string[]
+}
+
+export type PkAnswer = {
+  compound: string
+  identity: CitedClaim[]
+  summary: string
+  doses: PkDose[]
+  pk: PkParameter[]
+  cautions: CitedClaim[]
+  gaps: string[]
+  key_papers: { pmid: string; why: string }[]
+}
+
+export type PkResult = {
+  compound: string
+  answer: PkAnswer
+  draft: DoseDraft
+  flagged_citations: string[]
+  sources: { compounds: unknown[]; molecules: unknown[]; papers: LinePaper[] }
+  searches: { tool: string; input: Record<string, unknown> }[]
+  model: string
+  tokens: { input: number; output: number }
+  seconds: number
+  cached: boolean
+}

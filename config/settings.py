@@ -18,7 +18,7 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 # Add-ons are ordinary Django apps, listed comma-separated in COLONY_ADDONS.
 COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer,addons.external_sources,"
                                            "addons.assistant_core,addons.line_explorer,addons.experiments,"
-                                           "addons.strain_finder")
+                                           "addons.strain_finder,addons.pk_assistant")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -115,7 +115,8 @@ COLONY_WEBHOOK_URL = os.environ.get("COLONY_WEBHOOK_URL", "")
 COLONY_REFRESH_TASKS_ON_EVENT = os.environ.get("COLONY_REFRESH_TASKS_ON_EVENT", "1") == "1"
 
 # Outside data sources (addons/external_sources): the only hosts the app may contact.
-COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS", "www.informatics.jax.org,www.ebi.ac.uk")
+COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS",
+                                      "www.informatics.jax.org,www.ebi.ac.uk,pubchem.ncbi.nlm.nih.gov")
 COLONY_EXTERNAL_TIMEOUT = float(os.environ.get("COLONY_EXTERNAL_TIMEOUT", "20"))      # seconds per request
 COLONY_EXTERNAL_USER_AGENT = os.environ.get("COLONY_EXTERNAL_USER_AGENT", "colony-app/0.1 (research software)")
 

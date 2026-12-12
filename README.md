@@ -21,7 +21,7 @@ python manage.py runserver
 - Browsable REST API: http://localhost:8000/api/ ; breeding planner: `POST /api/planner/cross/` ; census and per diem: `GET /api/reports/census/`
 - Alerts: `python manage.py run_rules` (schedule it daily)
 - Docker: `docker compose up` runs Postgres, the app, and a daily rule runner. Generate migrations in your local virtualenv first.
-- The in-app assistants (Line Explorer) call Claude on Amazon Bedrock. They need AWS credentials in the environment — locally `AWS_PROFILE=<your-sso-profile> python manage.py runserver`, on AWS an instance role. Everything else runs without them; only the Lines tab needs Bedrock.
+- The in-app assistants (Line Explorer, PK assistant) call Claude on Amazon Bedrock. They need AWS credentials in the environment — locally `AWS_PROFILE=<your-sso-profile> python manage.py runserver`, on AWS an instance role. Everything else runs without them; only the Lines and PK tabs need Bedrock.
 
 ### Web interface (frontend/)
 
@@ -98,6 +98,7 @@ addons/external_sources/  the only code that talks to outside sites: MGI, Europe
 addons/assistant_core/    Claude on Bedrock: the tool loop and the citation check
 addons/line_explorer/     Line Explorer: where a driver line is active (see Line Explorer)
 addons/strain_finder/     Strain Finder: who sells a line, and whether you already have it
+addons/pk_assistant/      PK assistant: published mouse doses and PK, every number cited
 addons/experiments/       in vivo studies: experiments, groups, assignments, dosing,
                       timepoints, samples, and freezer > rack > box storage
 addons/example_addon/ template add-on: webhook notifications and a custom rule

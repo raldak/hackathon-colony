@@ -23,7 +23,10 @@ log = logging.getLogger("colony.external")
 
 MAX_BYTES = 20 * 1024 * 1024
 RETRY_STATUSES = {429, 500, 502, 503, 504}
-MIN_INTERVAL = {"www.ebi.ac.uk": 0.2, "www.informatics.jax.org": 1.0}    # seconds between requests per host
+MIN_INTERVAL = {"www.ebi.ac.uk": 0.2, "www.informatics.jax.org": 1.0,
+                # PubChem's own throttling page is JavaScript-rendered and could not be read; NCBI's
+                # general scripting guidance is no more than 3 requests/s, so stay well under it.
+                "pubchem.ncbi.nlm.nih.gov": 1.0}    # seconds between requests per host
 _last_call: dict[str, float] = {}
 _pace_lock = threading.Lock()
 
