@@ -87,14 +87,14 @@ describe('The ARRIVE draft', () => {
   })
 
   it('copies the draft, gaps and all, in one click', async () => {
-    const writeText = vi.fn(async () => {})
+    const writeText = vi.fn(async (_text: string) => {})
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     show()
     await waitFor(() => screen.getByRole('button', { name: /copy the draft/i }))
     fireEvent.click(screen.getByRole('button', { name: /copy the draft/i }))
 
     await waitFor(() => expect(writeText).toHaveBeenCalled())
-    const copied = writeText.mock.calls[0][0] as unknown as string
+    const copied = writeText.mock.calls[0][0]
     expect(copied).toContain('1. Study design')
     expect(copied).toContain('Still to write:')
     // The gaps travel with the draft, so a pasted methods section cannot look finished.
