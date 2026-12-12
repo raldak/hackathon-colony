@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-route
 import CageList from './pages/cages/CageList'
 import AddCage from './pages/cages/AddCage'
 import ColonySheet from './pages/cages/ColonySheet'
+import ColonyGrid from './pages/grid/ColonyGrid'
 import SubmitGenotypes from './pages/intake/SubmitGenotypes'
 import CageCard from './pages/intake/CageCard'
 import Brand from './Brand'
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="/cages/genotyping" element={<SubmitGenotypes />} />
           <Route path="/cages/card" element={<CageCard />} />
           <Route path="/cages/sheet" element={<ColonySheet />} />
+          <Route path="/grid" element={<ColonyGrid />} />
           <Route path="/cages/:barcode" element={<CagePage />} />
           <Route path="/imports" element={<ImportList />} />
           <Route path="/imports/:id" element={<ImportReview />} />
@@ -92,6 +94,7 @@ function SiteFooter() {
 // you can find rather than something you have to already know is inside a cage.
 const CAGE_MENU: MenuItem[] = [
   { to: '/cages', label: 'View cages', hint: 'Cards or a list' },
+  { to: '/grid', label: 'Colony sheet', hint: 'Sort, filter and edit like a spreadsheet' },
   { to: '/cages/new', label: 'Add a cage' },
   { to: '/cages/genotyping', label: 'Submit genotyping results', hint: 'A file, or a photo of a gel' },
   { to: '/cages/card', label: 'Read a cage card', hint: 'Photograph it and check what it found' },

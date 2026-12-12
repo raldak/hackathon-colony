@@ -2016,3 +2016,134 @@ button.collected-head:hover:not(:disabled) { background: none; color: var(--acce
 .chip.warn { background: var(--warn-wash); color: var(--warn); }
 .chip.error { background: var(--error-wash); color: var(--error); }
 .chip.ok { background: var(--ok-wash); color: var(--ok); }
+
+/* ── the colony sheet ──────────────────────────────────────────────────────
+   A grid people arrive at from Excel. Dense rows, a sticky header, one accent
+   for the row you picked, and refusals printed in the cell they belong to —
+   never in a toast that scrolls away before you have read it. */
+
+.tab-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.tab-row button {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  min-height: 36px;
+  padding: 0 .9rem;
+  box-shadow: none;
+}
+.tab-row button:hover:not(:disabled) {
+  background: var(--ink-100);
+  color: var(--ink-900);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.tab-row button.on,
+.tab-row button.on:hover:not(:disabled) {
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+  border-color: var(--accent-line);
+}
+
+.grid-wrap { display: grid; gap: 10px; }
+.grid-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 36px; }
+.grid-bar .quiet { min-height: 30px; padding: 0 .7rem; font-size: .82rem; }
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+  padding: 5px 10px;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+}
+.bulk-bar select, .bulk-bar input { min-height: 30px; padding: 0 .5rem; font-size: .85rem; }
+.bulk-bar button { min-height: 30px; padding: 0 .8rem; font-size: .85rem; }
+
+.data-grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
+.data-grid th, .data-grid td {
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  text-align: left;
+  vertical-align: top;
+}
+.data-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ink-050);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.data-grid thead tr.filter-row th { top: 34px; z-index: 1; }
+.col-sort {
+  width: 100%;
+  background: transparent;
+  color: var(--ink-700);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 34px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+  font-size: .84rem;
+}
+.col-sort:hover:not(:disabled) { background: var(--ink-100); color: var(--ink-900); box-shadow: none; }
+.caret { color: var(--ink-300); font-size: .7rem; }
+.caret.asc, .caret.desc { color: var(--accent); }
+.filter-row input {
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0 8px;
+  font-size: .82rem;
+  background: var(--card);
+}
+.filter-row input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* One line per row, like a sheet: a cell that wraps makes every row in it taller and the eye
+   loses the column. Long values are cut with an ellipsis and stay readable in the record itself. */
+.data-grid tbody td {
+  padding: 5px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 30ch;
+}
+.data-grid td.refused { white-space: normal; }
+.data-grid tbody tr:hover td { background: var(--ink-050); }
+.data-grid tbody tr.picked td { background: var(--accent-wash); }
+.data-grid td.editable { cursor: cell; }
+.data-grid td.readonly { color: var(--ink-700); }
+.data-grid td.saving { opacity: .55; }
+.data-grid td.refused { background: var(--error-wash); }
+.data-grid td input, .data-grid td select {
+  width: 100%;
+  min-height: 26px;
+  padding: 0 4px;
+  font-size: .85rem;
+  border-radius: 4px;
+}
+.data-grid th.pick, .data-grid td.pick { width: 34px; text-align: center; padding: 5px 0; }
+.cell-note { color: var(--muted); font-size: .78rem; }
+.cell-problem { display: block; color: var(--error); font-size: .76rem; margin-top: 2px; }
+
+.notice {
+  position: relative;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-wash);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+.notice.warn { border-color: var(--warn); background: var(--warn-wash); }
+.notice p { margin: 0 0 4px; font-size: .86rem; }
+.notice p:last-child { margin-bottom: 0; }
+.notice .close { position: absolute; top: 6px; right: 8px; min-height: 26px; padding: 0 .6rem; font-size: .8rem; }
