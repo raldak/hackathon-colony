@@ -43,6 +43,7 @@ from colony.models import Lab, Mouse
 
 from . import cohort as cohort_builder
 from . import services
+from . import arrive as arrive_report
 from . import measures as measure_catalogue
 from . import tissues as tissue_catalogue
 from .models import (Assignment, AssaySession, Box, Experiment, Freezer, Group, HistologyPrep,
@@ -164,6 +165,15 @@ class ExperimentViewSet(LabScoped, viewsets.ModelViewSet):
         self.request_lab("viewer")
         return Response({"groups": measure_catalogue.groups(),
                          "curve_minutes": measure_catalogue.DEFAULT_CURVE_MINUTES})
+
+    @action(detail=True, methods=["get"])
+    def arrive(self, request, pk=None):
+        """The ARRIVE essential items this study can answer, and the ones it cannot.
+
+        Read-only and deterministic: the same study gives the same words every time, because
+        the words are assembled from rows rather than generated.
+        """
+        return Response(arrive_report.report(self.get_object()))
 
     @action(detail=True, methods=["get"])
     def measured(self, request, pk=None):

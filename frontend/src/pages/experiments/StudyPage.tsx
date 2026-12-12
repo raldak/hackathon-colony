@@ -150,6 +150,9 @@ function StudyHeader({ study, onStart, onClose }: {
         {/* Printing is useful at every stage, including a draft somebody wants to read on paper
             before it starts, so this button is never hidden behind a status. */}
         <Link className="button-link" to={`/studies/${study.id}/sheet`}>Print bench sheet</Link>
+        {/* The methods section, written from the records — including the parts the records
+            cannot answer, which are listed rather than invented. */}
+        <Link className="button-link" to={`/studies/${study.id}/arrive`}>Methods (ARRIVE)</Link>
       </div>
     </div>
   )

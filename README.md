@@ -134,6 +134,28 @@ column and value before anything is sent, and a row it cannot place stops the wh
 than being skipped: a silently dropped row is how a group ends up with n=4 under a figure that says
 n=6. Dates must be written `2026-12-11`; `11/12/2026` is refused rather than guessed.
 
+### The methods section, written from the records
+
+Every study has a **Methods (ARRIVE)** button. It drafts the ten essential items of ARRIVE 2.0
+(Percie du Sert et al., PLoS Biology 2020) from what the study actually holds: the groups with
+their doses and routes, the number of animals in each, the allocation and the seed it ran from,
+who was excluded and why, the outcome measures and how they were recorded, the doses as they were
+actually given, the species, strain, sex, age and weight of the animals, and the summary statistics
+the figures use.
+
+Two rules make it worth having:
+
+- **No language model is involved.** Every sentence is assembled from database rows by ordinary
+  Python, so the same study gives the same words every time and each item names the records it was
+  built from.
+- **A fact the records do not hold is listed as a gap, never written as prose.** The app does not
+  know whether a power calculation was done, who was blinded, what the light cycle was, or which
+  statistical test the analysis will use — so it asks for them. A study with no randomisation
+  recorded gets an empty Randomisation item and a gap saying so, rather than the word "randomised".
+
+The draft and its gaps copy together, so a pasted methods section cannot look finished when it is
+not. It is a draft to check and finish, not a submission.
+
 ### Samples, storage and histology
 
 Collect against a timepoint from a clickable catalogue of 56 tissues in the order a dissection

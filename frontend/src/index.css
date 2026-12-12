@@ -1895,3 +1895,46 @@ button.collected-head:hover:not(:disabled) { background: none; color: var(--acce
 .record-grid th.blank .sub { font-weight: 400; text-transform: none; letter-spacing: 0;
                              color: var(--muted); }
 .record-grid td.blank { min-width: 3.4rem; }
+
+/* ——— The ARRIVE methods draft ——————————————————————————————————————————————— */
+
+.arrive .arrive-standard {
+  margin: 0 0 1.25rem; padding: .6rem .85rem; font-size: .9rem;
+  background: var(--accent-wash); border-left: 4px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.arrive-body { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 2rem; }
+.arrive-item { margin-bottom: 1.1rem; }
+.arrive-item h3 {
+  display: flex; align-items: baseline; gap: .5rem; margin: 0 0 .3rem;
+  font-size: .95rem; letter-spacing: .01em;
+}
+.arrive-number {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent);
+  color: var(--accent-text); font-size: .78rem; font-weight: 700; flex: none;
+}
+.arrive-item p { margin: 0; font-size: .92rem; line-height: 1.55; }
+.arrive-item.empty p { font-style: italic; }
+.arrive-sources {
+  margin-top: .3rem !important; font-size: .74rem !important; color: var(--muted);
+  font-variant: small-caps; letter-spacing: .03em;
+}
+.arrive-gaps {
+  align-self: start; position: sticky; top: 1rem;
+  border: 1px solid var(--warn); background: var(--warn-wash);
+  border-radius: var(--radius); padding: .9rem 1rem;
+}
+.arrive-gaps h2 { margin: 0 0 .3rem; font-size: 1rem; border: 0; padding: 0; }
+.arrive-gaps ol { margin: .5rem 0 0; padding-left: 1.1rem; }
+.arrive-gaps li { font-size: .84rem; line-height: 1.45; margin-bottom: .55rem; }
+
+@media print {
+  /* On paper the gaps follow the draft rather than running down the side of it. */
+  .arrive-body { display: block; }
+  .arrive-gaps { position: static; break-before: page; }
+}
+@media (max-width: 860px) {
+  .arrive-body { grid-template-columns: 1fr; }
+  .arrive-gaps { position: static; }
+}

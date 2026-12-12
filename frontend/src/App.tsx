@@ -16,6 +16,7 @@ import ExperimentList from './pages/experiments/ExperimentList'
 import StudyPage from './pages/experiments/StudyPage'
 import StudySheet from './pages/experiments/StudySheet'
 import RecordSheet from './pages/experiments/RecordSheet'
+import ArriveReport from './pages/experiments/ArriveReport'
 import SampleList from './pages/samples/SampleList'
 import StrainFinder from './pages/strains/StrainFinder'
 import PkAssistant from './pages/pk/PkAssistant'
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/studies/:id" element={<StudyPage />} />
           <Route path="/studies/:id/sheet" element={<StudySheet />} />
           <Route path="/studies/:id/record" element={<RecordSheet />} />
+          <Route path="/studies/:id/arrive" element={<ArriveReport />} />
           <Route path="/samples" element={<SampleList />} />
           <Route path="/strains" element={<StrainFinder />} />
           <Route path="/pk" element={<PkAssistant />} />
