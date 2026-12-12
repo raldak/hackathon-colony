@@ -49,6 +49,7 @@ export default function Home() {
         </p>
         <p className="hero-actions">
           <Link className="button" to="/login">Sign in</Link>
+          <Link className="button secondary" to="/tools/crosses">Try the cross planner</Link>
           <Link className="button secondary" to="/resources">How to use it</Link>
         </p>
       </section>
@@ -70,6 +71,22 @@ export default function Home() {
             </article>
           ))}
         </div>
+      </section>
+
+      {/* Before the feature list, because it is the one thing on this page a visitor can use
+          straight away. Everything above it is a description of software they have not got yet. */}
+      <section className="principle open-tool">
+        <h2>Open without an account: the cross planner</h2>
+        <p>
+          Pick the alleles, set the parents, and see what the litters should look like — then how
+          many pups and litters it takes to get the animals you actually need, at 95% confidence
+          rather than on average. Punnett squares for each allele, warnings about the things that
+          cost people months (linked loci, a Cre driver carried by the mother), and arithmetic that
+          runs in your browser so nothing you type is sent anywhere.
+        </p>
+        <p className="hero-actions">
+          <Link className="button" to="/tools/crosses">Open the cross planner</Link>
+        </p>
       </section>
 
       <section className="principle">

@@ -22,6 +22,7 @@ import About from './public/About'
 import Contact from './public/Contact'
 import Help from './public/Help'
 import Resources from './public/Resources'
+import CrossPlanner from './public/CrossPlanner'
 import { useSession } from './session'
 
 export default function App() {
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="/help" element={<Help />} />
           <Route path="/about" element={<About />} />
           <Route path="/resources" element={<Resources />} />
+          <Route path="/tools/crosses" element={<CrossPlanner />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -95,6 +97,7 @@ const CAGE_MENU: MenuItem[] = [
 const LINE_MENU: MenuItem[] = [
   { to: '/strains', label: 'Strain finder', hint: 'What you have, and where to get the rest' },
   { to: '/lines', label: 'Ask about a line', hint: 'Answers with their sources' },
+  { to: '/tools/crosses', label: 'Cross planner', hint: 'What a cross gives, and how many litters' },
 ]
 
 function Header() {

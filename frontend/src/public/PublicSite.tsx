@@ -10,6 +10,7 @@ import { api, type SiteInfo } from '../api'
 import Login from '../pages/Login'
 import About from './About'
 import Contact from './Contact'
+import CrossPlanner from './CrossPlanner'
 import Help from './Help'
 import Home from './Home'
 import Resources from './Resources'
@@ -26,6 +27,7 @@ export default function PublicSite() {
         <nav aria-label="Main">
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/about">About</NavLink>
+          <NavLink to="/tools/crosses">Cross planner</NavLink>
           <NavLink to="/resources">Resources</NavLink>
           <NavLink to="/help">Help</NavLink>
           <NavLink to="/contact">Contact</NavLink>
@@ -39,6 +41,7 @@ export default function PublicSite() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
+          <Route path="/tools/crosses" element={<CrossPlanner />} />
           <Route path="/resources" element={<Resources />} />
           <Route path="/help" element={<Help />} />
           <Route path="/contact" element={<Contact />} />

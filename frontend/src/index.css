@@ -1351,3 +1351,195 @@ p.error[role="alert"] {
   border-radius: var(--radius-sm);
 }
 .button-link:hover { background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------------------
+   Even boxes, and boxes that stop walking over each other.
+
+   Three separate faults were making the card grids look untidy:
+
+   * `auto-fill` keeps empty columns on a wide screen, so three workspaces laid themselves out as
+     three narrow boxes against a stretch of nothing. `auto-fit` collapses the empty tracks and
+     lets the real boxes share the width.
+   * Rows sized themselves to their own tallest card, so a row of short cards sat beside a row of
+     tall ones and nothing lined up. `grid-auto-rows: 1fr` makes every row the same height, and
+     stretching the card to fill it keeps the bottom edges level.
+   * The hover lift raises a card by 2px and draws a bigger shadow, but a card later in the DOM
+     still painted over it — so a hovered box looked half-covered by its neighbour. A stacking
+     context and a z-index on hover fix the overlap. The shadow spreads over the gap either way,
+     which is why the gaps here are wider than the shadow.
+   --------------------------------------------------------------------------- */
+
+.workspace-grid, .shortcut-grid, .features, .preset-grid {
+  grid-auto-rows: 1fr;
+  align-content: start;
+}
+.workspace-grid { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.shortcut-grid { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.features { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.25rem; }
+
+/* The cards sit inside list items, so the li is the grid item that gets stretched. Making it a
+   flex container passes that height down to the card; without this, `height: 100%` on the card
+   has nothing definite to resolve against and the boxes go back to sizing themselves. */
+.workspace-grid > li, .shortcut-grid > li { display: flex; margin: 0; padding: 0; border: 0; }
+
+/* Each card fills its track in both directions, so every box in a grid is the same size. */
+.workspace, .shortcut, .features article, .preset {
+  flex: 1 1 auto;
+  position: relative;
+  z-index: 0;
+  height: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+.workspace, .shortcut, .preset { display: flex; flex-direction: column; }
+/* Push the footer row of a workspace card to the bottom so every card's pills line up. */
+.workspace-foot { margin-top: auto; padding-top: .45rem; }
+.shortcut .muted { margin-top: auto; padding-top: .2rem; }
+
+/* A lifted card paints above its neighbours instead of under them. */
+.workspace:hover, .shortcut:hover, .preset:hover,
+.workspace:focus-visible, .shortcut:focus-visible, .preset:focus-visible,
+.cage-tile:hover, .cage-tile:focus-visible { z-index: 1; }
+.cage-tile { position: relative; z-index: 0; }
+
+/* The grids sit inside sections that already space themselves; a stray margin on the last card
+   was pushing the next section's box up into this one. */
+.workspace-grid > *:last-child, .shortcut-grid > *:last-child { margin-bottom: 0; }
+main > section { margin-bottom: 2rem; }
+main > section:last-child { margin-bottom: 0; }
+
+/* ---------------------------------------------------------------------------
+   Cross planner.
+   --------------------------------------------------------------------------- */
+
+.hero.compact { padding-bottom: 1rem; }
+
+.preset-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+}
+.preset {
+  gap: .35rem;
+  padding: .9rem 1rem;
+  text-align: left;
+  font-weight: 400;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease),
+              transform .15s var(--ease), background .15s var(--ease);
+}
+.preset:hover { border-color: var(--accent-line); background: var(--accent-wash);
+                box-shadow: var(--shadow-2); transform: translateY(-2px); }
+.preset.on {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-1);
+}
+.preset-name { font-weight: 650; }
+.preset-blurb { font-size: .85rem; color: var(--muted); }
+
+.locus-stack { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.locus-card {
+  padding: 1rem 1.15rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+.locus-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.locus-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  padding: .3rem .5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+.locus-name:hover { border-color: var(--line); }
+.locus-name:focus { border-color: var(--accent); background: #fff; }
+.locus-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem;
+  margin-top: .75rem;
+}
+.locus-fields label { display: grid; gap: .25rem; font-size: .8rem; font-weight: 600; }
+.locus-fields input, .locus-fields select { min-width: 5.5rem; }
+
+.square-row { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+.punnett { margin: 0; }
+.punnett figcaption { font-weight: 650; font-size: .9rem; margin-bottom: .4rem; }
+.punnett table { border-collapse: collapse; }
+.punnett th, .punnett td {
+  border: 1px solid var(--line);
+  padding: .45rem .7rem;
+  text-align: center;
+  min-width: 4rem;
+}
+.punnett thead th, .punnett tbody th { background: var(--ink-050); font-weight: 650; }
+.punnett .corner { background: transparent; border: 0; text-align: right; font-weight: 400; }
+.punnett td[data-sex="male"] { background: color-mix(in srgb, #3f4e9c 7%, #fff); }
+.punnett td[data-sex="female"] { background: color-mix(in srgb, #8a3f6b 7%, #fff); }
+
+.problem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.problem-list li {
+  padding: .75rem 1rem;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--ink-300);
+  background: var(--ink-050);
+  font-size: .92rem;
+}
+.problem-list li.check { border-left-color: #b8860b; background: #fdf7e8; }
+.problem-list li.stop { border-left-color: #9b4230; background: #fdeeea; }
+.problem-list strong { font-weight: 700; }
+
+.outcome-table { width: 100%; border-collapse: collapse; margin-top: .6rem; }
+.outcome-table th, .outcome-table td {
+  padding: .5rem .7rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.outcome-table thead th {
+  font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+}
+.outcome-table .num { text-align: right; white-space: nowrap; }
+.outcome-table .pick { width: 3rem; }
+.outcome-table tbody tr.picked { background: var(--accent-wash); }
+.outcome-table tbody tr:last-child > td { border-bottom: 0; }
+.outcome-table code { font-size: .92em; }
+
+.plan-inputs { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 1rem; }
+.plan-inputs label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 600; }
+.plan-inputs input { max-width: 7rem; }
+
+.plan-result {
+  display: grid;
+  gap: 1rem;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+.plan-figure {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.plan-figure.strong { border-color: var(--accent); background: var(--accent-wash); }
+.plan-figure .figure {
+  font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1;
+}
+.plan-figure .figure-label { font-size: .82rem; color: var(--muted); margin-top: auto; }
+
+.open-tool { border-left-width: 4px; }
+.open-tool .hero-actions { margin-bottom: 0; }
