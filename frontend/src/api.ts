@@ -162,6 +162,140 @@ export function withParams(path: string, params: Record<string, string | number 
   return qs ? `${path}?${qs}` : path
 }
 
+// Studies: experiment > group > assignment (one animal) > dose, and samples into boxes.
+export type Group = {
+  id: number
+  name: string
+  code: string
+  label: string
+  is_control: boolean
+  treatment: string
+  dose: number | null
+  dose_units: string
+  route: string
+  vehicle: string
+  schedule: string
+  target_n: number
+  position: number
+  assigned: number
+  notes: string
+}
+
+export type Timepoint = {
+  id: number
+  label: string
+  minutes_after_dose: number
+  position: number
+  terminal: boolean
+  notes: string
+}
+
+export type Experiment = {
+  id: number
+  code: string
+  title: string
+  aim: string
+  compound: string
+  protocol: number | null
+  status: 'draft' | 'running' | 'complete' | 'abandoned'
+  starts_on: string | null
+  ends_on: string | null
+  blinded: boolean
+  randomization_seed: string
+  randomized_on: string | null
+  groups: Group[]
+  timepoints: Timepoint[]
+  on_study: number
+  notes: string
+}
+
+export type Dose = {
+  id: number
+  given_at: string
+  amount: number | null
+  units: string
+  route: string
+  volume_ml: number | null
+  body_weight_g: number | null
+  sequence: number
+  notes: string
+}
+
+export type Assignment = {
+  id: number
+  experiment: number
+  group: number
+  group_label: string
+  mouse: number
+  mouse_uid: string
+  sex: 'M' | 'F' | 'U'
+  cage_barcode: string | null
+  assigned_on: string
+  status: 'assigned' | 'completed' | 'excluded'
+  ended_on: string | null
+  exclusion_reason: string
+  animal_label: string
+  baseline_weight_g: number | null
+  doses: Dose[]
+  notes: string
+}
+
+export type ScheduleRow = {
+  timepoint: number
+  label: string
+  due_at: string
+  terminal: boolean
+  collected: boolean
+}
+
+export type Candidate = {
+  mouse: number
+  uid: string
+  sex: 'M' | 'F' | 'U'
+  dob: string | null
+  age_days: number | null
+  cage: string | null
+  litter: number | null
+  strain: string | null
+  genotypes: Record<string, string>
+  weight_g: number | null
+  eligible: boolean
+  problems: string[]
+}
+
+// A proposal, not a result: nothing is written until the person confirms it.
+export type CohortPlan = {
+  experiment: string
+  seed: string
+  balance_by: string[]
+  groups: { group: number; name: string; label: string; already_assigned: number
+            mice: Candidate[]; mean_weight_g: number | null }[]
+  not_used: Candidate[]
+  warnings: string[]
+}
+
+export type StudySample = {
+  id: number
+  uid: string
+  barcode: string
+  mouse: number
+  mouse_uid: string
+  assignment: number | null
+  timepoint: number | null
+  timepoint_label: string | null
+  tissue: string
+  collected_at: string
+  preservation: string
+  amount: number | null
+  amount_units: string
+  status: string
+  box: number | null
+  position: string
+  location: string
+  minutes_after_dose: number | null
+  notes: string
+}
+
 // Line Explorer. Every citation in `answer` was checked against `sources` on the server;
 // `flagged_citations` lists what was removed, and a claim with supported=false has no backing.
 export type CitedClaim = { statement: string; citations: string[]; supported: boolean }

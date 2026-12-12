@@ -1,0 +1,141 @@
+"""The experiments API: permissions, the propose-then-confirm flow, and errors people can read."""
+
+from __future__ import annotations
+
+from django.contrib.auth import get_user_model
+
+from colony.models import Membership
+
+from addons.experiments.models import Assignment, Box, Experiment, Freezer, Rack, Sample, Timepoint
+
+from .test_studies import StudyTestCase
+
+
+class ApiTestCase(StudyTestCase):
+    def setUp(self):
+        super().setUp()
+        self.user = get_user_model().objects.create_user("study-member", password="pw-for-tests")
+        Membership.objects.create(lab=self.lab, user=self.user, role="member")
+        self.client.force_login(self.user)
+
+    def post(self, path, body=None):
+        return self.client.post(path, body or {}, content_type="application/json")
+
+
+class CohortApiTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        for i in range(8):
+            self.mouse(f"SYN-{i:02d}", sex="F" if i % 2 == 0 else "M")
+        self.url = f"/api/experiments/{self.experiment.pk}/"
+
+    def test_candidates_report_who_can_be_used_and_why_not(self):
+        response = self.post(self.url + "candidates/", {"lab": self.lab.pk})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["eligible"], 8)
+        self.assertTrue(all("problems" in c for c in body["candidates"]))
+
+    def test_planning_needs_a_seed(self):
+        """Without one the split can't be reproduced, so it isn't a randomization."""
+        response = self.post(self.url + "plan-cohort/", {"lab": self.lab.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("seed", response.json()["detail"])
+
+    def test_plan_then_commit(self):
+        planned = self.post(self.url + "plan-cohort/",
+                            {"lab": self.lab.pk, "seed": "run-1", "per_group": 4})
+        self.assertEqual(planned.status_code, 200)
+        plan = planned.json()
+        self.assertEqual(Assignment.objects.count(), 0, "planning writes nothing")
+
+        committed = self.post(self.url + "commit-cohort/", {**plan, "lab": self.lab.pk})
+        self.assertEqual(committed.status_code, 201)
+        self.assertEqual(committed.json()["assigned"], 8)
+        self.experiment.refresh_from_db()
+        self.assertEqual(self.experiment.randomization_seed, "run-1")
+
+    def test_a_viewer_cannot_commit_a_cohort(self):
+        viewer = get_user_model().objects.create_user("study-viewer", password="pw-for-tests")
+        Membership.objects.create(lab=self.lab, user=viewer, role="viewer")
+        plan = self.post(self.url + "plan-cohort/",
+                         {"lab": self.lab.pk, "seed": "run-1"}).json()
+        self.client.force_login(viewer)
+        response = self.post(self.url + "commit-cohort/", {**plan, "lab": self.lab.pk})
+        self.assertIn(response.status_code, (403, 400))
+        self.assertEqual(Assignment.objects.count(), 0)
+
+    def test_someone_outside_the_lab_sees_nothing(self):
+        outsider = get_user_model().objects.create_user("outsider", password="pw-for-tests")
+        self.client.force_login(outsider)
+        listed = self.client.get("/api/experiments/")
+        self.assertEqual(listed.json()["count"], 0)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class RunStudyApiTests(ApiTestCase):
+    """The demo path: assign, start, dose, see the schedule, collect, store."""
+
+    def setUp(self):
+        super().setUp()
+        self.animal = self.mouse("SYN-RUN")
+        self.four_hour = Timepoint.objects.create(experiment=self.experiment, label="4 h",
+                                                  minutes_after_dose=240)
+        freezer = Freezer.objects.create(lab=self.lab, name="SYN -80")
+        self.box = Box.objects.create(rack=Rack.objects.create(freezer=freezer, name="R1"),
+                                      name="Box A")
+        assigned = self.post(f"/api/experiments/{self.experiment.pk}/assign/",
+                             {"lab": self.lab.pk, "group": self.treated.pk, "mouse": self.animal.pk})
+        self.assertEqual(assigned.status_code, 201)
+        self.assignment_id = assigned.json()["id"]
+
+    def test_the_whole_run(self):
+        started = self.post(f"/api/experiments/{self.experiment.pk}/start/", {"lab": self.lab.pk})
+        self.assertEqual(started.status_code, 200)
+        self.assertEqual(started.json()["status"], "running")
+
+        dosed = self.post(f"/api/assignments/{self.assignment_id}/dose/",
+                          {"lab": self.lab.pk, "body_weight_g": 22.0})
+        self.assertEqual(dosed.status_code, 201)
+        self.assertEqual(dosed.json()["amount"], 10.0, "the group's planned dose is the default")
+
+        schedule = self.client.get(f"/api/assignments/{self.assignment_id}/schedule/").json()
+        self.assertEqual(len(schedule["schedule"]), 1)
+        self.assertEqual(schedule["schedule"][0]["label"], "4 h")
+
+        collected = self.post("/api/samples/collect/",
+                              {"lab": self.lab.pk, "mouse": self.animal.pk, "tissue": "plasma",
+                               "uid": "SYN-S1", "assignment": self.assignment_id,
+                               "timepoint": self.four_hour.pk})
+        self.assertEqual(collected.status_code, 201)
+        sample_id = collected.json()["id"]
+        self.assertIsNotNone(collected.json()["minutes_after_dose"],
+                             "the sample knows how long after its dose it was taken")
+
+        stored = self.post(f"/api/samples/{sample_id}/store/",
+                           {"lab": self.lab.pk, "box": self.box.pk, "position": "B7"})
+        self.assertEqual(stored.status_code, 200)
+        self.assertEqual(stored.json()["position"], "B7")
+
+    def test_a_broken_rule_comes_back_as_a_readable_message(self):
+        self.post(f"/api/assignments/{self.assignment_id}/exclude/",
+                  {"lab": self.lab.pk, "reason": "dosing error"})
+        response = self.post(f"/api/assignments/{self.assignment_id}/dose/", {"lab": self.lab.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("not on study", response.json()["detail"])
+
+    def test_exclusion_needs_a_reason(self):
+        response = self.post(f"/api/assignments/{self.assignment_id}/exclude/", {"lab": self.lab.pk})
+        self.assertEqual(response.status_code, 400)
+
+    def test_two_samples_cannot_share_a_square(self):
+        for uid in ("SYN-S1", "SYN-S2"):
+            self.post("/api/samples/collect/",
+                      {"lab": self.lab.pk, "mouse": self.animal.pk, "tissue": "liver", "uid": uid})
+        first, second = Sample.objects.order_by("pk")
+        self.post(f"/api/samples/{first.pk}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
+        clash = self.post(f"/api/samples/{second.pk}/store/",
+                          {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
+        self.assertEqual(clash.status_code, 400)
+        self.assertIn("already holds", clash.json()["detail"])

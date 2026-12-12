@@ -1,0 +1,264 @@
+"""
+/api/experiments/ : studies, cohorts, dosing, and samples.
+
+  GET/POST  /api/experiments/                      list and create studies
+  GET       /api/experiments/{id}/                 one study with groups and timepoints
+  POST      /api/experiments/{id}/candidates/      who could be used, and why others can't
+  POST      /api/experiments/{id}/plan-cohort/     propose a split (writes nothing)
+  POST      /api/experiments/{id}/commit-cohort/   write a confirmed split
+  POST      /api/experiments/{id}/assign/          add one animal
+  POST      /api/experiments/{id}/start/           draft -> running
+  POST      /api/experiments/{id}/close/           finish or abandon
+  GET       /api/assignments/                      animals on study
+  POST      /api/assignments/{id}/dose/            record a dose given
+  POST      /api/assignments/{id}/exclude/         drop an animal, with a reason
+  GET       /api/assignments/{id}/schedule/        when each timepoint falls for this animal
+  GET/POST  /api/samples/ , /api/samples/collect/  samples
+  POST      /api/samples/{id}/store/ , /use/       put in a box, or use up
+
+Every write goes through addons.experiments.services or .cohort, never through a serializer's
+save(), so the study invariants and the event trail always apply.
+"""
+
+from __future__ import annotations
+
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from colony.api import LabScoped, router
+from colony.models import Mouse
+
+from . import cohort as cohort_builder
+from . import services
+from .models import Assignment, Box, Experiment, Sample
+from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
+                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, SampleSerializer,
+                          StoreIn, UseIn)
+
+
+def _checked(form_class, request):
+    form = form_class(data=request.data)
+    form.is_valid(raise_exception=True)
+    return form.validated_data
+
+
+def _study_error(exc) -> Response:
+    """A broken study rule is the user's problem to fix, not a server fault."""
+    return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ExperimentViewSet(LabScoped, viewsets.ModelViewSet):
+    queryset = (Experiment.objects.select_related("lab", "protocol")
+                .prefetch_related("groups", "timepoints"))
+    serializer_class = ExperimentSerializer
+    write_role = "member"
+
+    def perform_create(self, serializer):
+        serializer.save(lab=self.request_lab(), lead=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def candidates(self, request, pk=None):
+        """Who could go on this study, and for everyone else, why not."""
+        experiment = self.get_object()
+        wanted = _checked(CohortSearchIn, request)
+        found = cohort_builder.find_candidates(
+            experiment, strain=wanted.get("strain"), sex=wanted.get("sex", ""),
+            min_age_days=wanted.get("min_age_days"), max_age_days=wanted.get("max_age_days"),
+            genotype=wanted.get("genotype"))
+        return Response({"candidates": [c.as_dict() for c in found],
+                         "eligible": sum(1 for c in found if c.eligible)})
+
+    @action(detail=True, methods=["post"], url_path="plan-cohort")
+    def plan_cohort(self, request, pk=None):
+        """Propose a split. Writes nothing: a person confirms it (CLAUDE.md rule 9)."""
+        experiment = self.get_object()
+        wanted = _checked(CohortSearchIn, request)
+        seed = wanted.get("seed") or ""
+        if not seed:
+            return Response({"detail": "choose a seed, so the split can be reproduced later"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        found = cohort_builder.find_candidates(
+            experiment, strain=wanted.get("strain"), sex=wanted.get("sex", ""),
+            min_age_days=wanted.get("min_age_days"), max_age_days=wanted.get("max_age_days"),
+            genotype=wanted.get("genotype"))
+        try:
+            plan = cohort_builder.plan_cohort(
+                experiment, found, seed=seed, balance_by=tuple(wanted.get("balance_by") or ()),
+                per_group=wanted.get("per_group"), by_weight=wanted.get("by_weight", False))
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(plan)
+
+    @action(detail=True, methods=["post"], url_path="commit-cohort")
+    def commit_cohort(self, request, pk=None):
+        """Write a split the person has looked at and accepted."""
+        experiment = self.get_object()
+        self.request_lab("member")
+        try:
+            created = cohort_builder.commit_cohort(experiment, request.data, actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response({"assigned": len(created),
+                         "experiment": ExperimentSerializer(experiment).data},
+                        status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def assign(self, request, pk=None):
+        experiment = self.get_object()
+        wanted = _checked(AssignIn, request)
+        group = experiment.groups.filter(pk=wanted["group"]).first()
+        mouse = Mouse.objects.filter(pk=wanted["mouse"], lab=experiment.lab).first()
+        if group is None or mouse is None:
+            return Response({"detail": "unknown group or animal"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            assignment = services.assign_mouse(
+                experiment, group, mouse, actor=request.user,
+                animal_label=wanted.get("animal_label", ""),
+                baseline_weight_g=wanted.get("baseline_weight_g"))
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(AssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        try:
+            experiment = services.start_experiment(self.get_object(), actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(ExperimentSerializer(experiment).data)
+
+    @action(detail=True, methods=["post"], url_path="close")
+    def close_study(self, request, pk=None):
+        wanted = str(request.data.get("status") or Experiment.Status.COMPLETE)
+        try:
+            experiment = services.close_experiment(self.get_object(), status=wanted,
+                                                   actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(ExperimentSerializer(experiment).data)
+
+
+class AssignmentViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                        viewsets.GenericViewSet):
+    queryset = (Assignment.objects.select_related("experiment", "group", "mouse", "mouse__cage")
+                .prefetch_related("doses"))
+    serializer_class = AssignmentSerializer
+    lab_path = "experiment__lab"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        experiment = self.request.query_params.get("experiment")
+        if experiment:
+            qs = qs.filter(experiment=experiment)
+        return qs
+
+    @action(detail=True, methods=["post"])
+    def dose(self, request, pk=None):
+        """Record a dose actually given. Timepoints for this animal count from this moment."""
+        assignment = self.get_object()
+        wanted = _checked(DoseIn, request)
+        try:
+            given = services.record_dose(
+                assignment, given_at=wanted.get("given_at"), amount=wanted.get("amount"),
+                units=wanted.get("units", ""), route=wanted.get("route", ""),
+                volume_ml=wanted.get("volume_ml"), body_weight_g=wanted.get("body_weight_g"),
+                actor=request.user, notes=wanted.get("notes", ""))
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(DoseSerializer(given).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def exclude(self, request, pk=None):
+        wanted = _checked(ExcludeIn, request)
+        try:
+            assignment = services.exclude_mouse(self.get_object(), wanted["reason"],
+                                                on=wanted.get("on"), actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(AssignmentSerializer(assignment).data)
+
+    @action(detail=True, methods=["get"])
+    def schedule(self, request, pk=None):
+        """When each timepoint falls for this animal, from the dose it was actually given."""
+        return Response({"schedule": services.collection_schedule(self.get_object())})
+
+
+class SampleViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                    viewsets.GenericViewSet):
+    queryset = (Sample.objects.select_related("mouse", "timepoint", "dose", "box", "box__rack",
+                                              "box__rack__freezer"))
+    serializer_class = SampleSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        for field in ("assignment", "mouse", "tissue", "status"):
+            value = self.request.query_params.get(field)
+            if value:
+                qs = qs.filter(**{field: value})
+        return qs
+
+    @action(detail=False, methods=["post"])
+    def collect(self, request):
+        lab = self.request_lab("member")
+        wanted = _checked(CollectIn, request)
+        mouse = Mouse.objects.filter(pk=wanted["mouse"], lab=lab).first()
+        if mouse is None:
+            return Response({"detail": "unknown animal"}, status=status.HTTP_400_BAD_REQUEST)
+        assignment = timepoint = None
+        if wanted.get("assignment"):
+            assignment = Assignment.objects.filter(pk=wanted["assignment"],
+                                                   experiment__lab=lab).first()
+            if assignment is None:
+                return Response({"detail": "unknown assignment"}, status=status.HTTP_400_BAD_REQUEST)
+            if wanted.get("timepoint"):
+                timepoint = assignment.experiment.timepoints.filter(pk=wanted["timepoint"]).first()
+                if timepoint is None:
+                    return Response({"detail": "unknown timepoint"},
+                                    status=status.HTTP_400_BAD_REQUEST)
+        try:
+            sample = services.collect_sample(
+                mouse, wanted["tissue"], uid=wanted["uid"], assignment=assignment,
+                timepoint=timepoint, collected_at=wanted.get("collected_at"),
+                preservation=wanted["preservation"], amount=wanted.get("amount"),
+                amount_units=wanted.get("amount_units", ""), barcode=wanted.get("barcode", ""),
+                actor=request.user, notes=wanted.get("notes", ""))
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(SampleSerializer(sample).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def store(self, request, pk=None):
+        sample = self.get_object()
+        wanted = _checked(StoreIn, request)
+        box = Box.objects.filter(pk=wanted["box"], rack__freezer__lab=sample.lab).first()
+        if box is None:
+            return Response({"detail": "unknown box"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            sample = services.store_sample(sample, box, wanted["position"], actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(SampleSerializer(sample).data)
+
+    @action(detail=True, methods=["post"])
+    def use(self, request, pk=None):
+        wanted = _checked(UseIn, request)
+        try:
+            sample = services.use_sample(self.get_object(), status=wanted["status"],
+                                         reason=wanted.get("reason", ""), actor=request.user)
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(SampleSerializer(sample).data)
+
+
+class BoxViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
+                 viewsets.GenericViewSet):
+    queryset = Box.objects.select_related("rack", "rack__freezer")
+    serializer_class = BoxSerializer
+    lab_path = "rack__freezer__lab"
+
+
+router.register("experiments", ExperimentViewSet)
+router.register("assignments", AssignmentViewSet)
+router.register("samples", SampleViewSet)
+router.register("boxes", BoxViewSet)

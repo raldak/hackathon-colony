@@ -1,0 +1,167 @@
+"""Serializers for studies. Validation that is about biology lives in services, not here."""
+
+from __future__ import annotations
+
+from rest_framework import serializers
+
+from .models import Assignment, Box, DosingEvent, Experiment, Group, Sample, Timepoint
+
+
+class GroupSerializer(serializers.ModelSerializer):
+    label = serializers.CharField(read_only=True)
+    assigned = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Group
+        fields = ("id", "name", "code", "label", "is_control", "treatment", "dose", "dose_units",
+                  "route", "vehicle", "schedule", "target_n", "position", "assigned", "notes")
+
+    def get_assigned(self, group) -> int:
+        return group.assignments.filter(status=Assignment.Status.ASSIGNED).count()
+
+
+class TimepointSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Timepoint
+        fields = ("id", "label", "minutes_after_dose", "position", "terminal", "notes")
+
+
+class ExperimentSerializer(serializers.ModelSerializer):
+    groups = GroupSerializer(many=True, read_only=True)
+    timepoints = TimepointSerializer(many=True, read_only=True)
+    on_study = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Experiment
+        fields = ("id", "code", "title", "aim", "compound", "protocol", "status", "starts_on",
+                  "ends_on", "blinded", "randomization_seed", "randomized_on", "groups",
+                  "timepoints", "on_study", "notes")
+        read_only_fields = ("status", "randomization_seed", "randomized_on")
+
+    def get_on_study(self, experiment) -> int:
+        return experiment.assignments.filter(status=Assignment.Status.ASSIGNED).count()
+
+
+class DoseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DosingEvent
+        fields = ("id", "given_at", "amount", "units", "route", "volume_ml", "body_weight_g",
+                  "sequence", "notes")
+
+
+class AssignmentSerializer(serializers.ModelSerializer):
+    mouse_uid = serializers.CharField(source="mouse.uid", read_only=True)
+    sex = serializers.CharField(source="mouse.sex", read_only=True)
+    cage_barcode = serializers.CharField(source="mouse.cage.barcode", read_only=True, default=None)
+    group_label = serializers.CharField(source="group.label", read_only=True)
+    doses = DoseSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Assignment
+        fields = ("id", "experiment", "group", "group_label", "mouse", "mouse_uid", "sex",
+                  "cage_barcode", "assigned_on", "status", "ended_on", "exclusion_reason",
+                  "animal_label", "baseline_weight_g", "doses", "notes")
+        read_only_fields = ("status", "ended_on", "exclusion_reason")
+
+
+class SampleSerializer(serializers.ModelSerializer):
+    mouse_uid = serializers.CharField(source="mouse.uid", read_only=True)
+    location = serializers.CharField(read_only=True)
+    timepoint_label = serializers.CharField(source="timepoint.label", read_only=True, default=None)
+    minutes_after_dose = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Sample
+        fields = ("id", "uid", "barcode", "mouse", "mouse_uid", "assignment", "timepoint",
+                  "timepoint_label", "tissue", "collected_at", "preservation", "amount",
+                  "amount_units", "status", "box", "position", "location", "minutes_after_dose",
+                  "notes")
+        read_only_fields = ("status", "box", "position")
+
+    def get_minutes_after_dose(self, sample) -> float | None:
+        minutes = sample.minutes_after_dose()
+        return None if minutes is None else round(minutes, 1)
+
+
+class BoxSerializer(serializers.ModelSerializer):
+    freezer_name = serializers.CharField(source="rack.freezer.name", read_only=True)
+    rack_name = serializers.CharField(source="rack.name", read_only=True)
+    capacity = serializers.IntegerField(read_only=True)
+    used = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Box
+        fields = ("id", "name", "rack", "rack_name", "freezer_name", "rows", "columns",
+                  "capacity", "used", "contents")
+
+    def get_used(self, box) -> int:
+        return box.samples.filter(status=Sample.Status.STORED).count()
+
+
+# ── request bodies ──────────────────────────────────────────────────────────
+
+class CohortSearchIn(serializers.Serializer):
+    strain = serializers.IntegerField(required=False, allow_null=True)
+    sex = serializers.ChoiceField(choices=["M", "F", ""], required=False, default="")
+    min_age_days = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    max_age_days = serializers.IntegerField(required=False, allow_null=True, min_value=0)
+    genotype = serializers.DictField(child=serializers.CharField(max_length=60), required=False)
+    seed = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    balance_by = serializers.ListField(child=serializers.ChoiceField(choices=["sex", "litter", "cage"]),
+                                       required=False, default=["sex"])
+    by_weight = serializers.BooleanField(required=False, default=False)
+    per_group = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+    def validate(self, data):
+        if (data.get("min_age_days") is not None and data.get("max_age_days") is not None
+                and data["min_age_days"] > data["max_age_days"]):
+            raise serializers.ValidationError({"max_age_days": "the oldest age must not be below the youngest"})
+        return data
+
+
+class AssignIn(serializers.Serializer):
+    group = serializers.IntegerField()
+    mouse = serializers.IntegerField()
+    animal_label = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    baseline_weight_g = serializers.FloatField(required=False, allow_null=True, min_value=0)
+
+
+class ExcludeIn(serializers.Serializer):
+    reason = serializers.CharField(max_length=200)
+    on = serializers.DateField(required=False, allow_null=True)
+
+
+class DoseIn(serializers.Serializer):
+    given_at = serializers.DateTimeField(required=False, allow_null=True)
+    amount = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    units = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    route = serializers.CharField(max_length=10, required=False, allow_blank=True, default="")
+    volume_ml = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    body_weight_g = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class CollectIn(serializers.Serializer):
+    mouse = serializers.IntegerField()
+    tissue = serializers.CharField(max_length=60)
+    uid = serializers.CharField(max_length=40)
+    assignment = serializers.IntegerField(required=False, allow_null=True)
+    timepoint = serializers.IntegerField(required=False, allow_null=True)
+    collected_at = serializers.DateTimeField(required=False, allow_null=True)
+    preservation = serializers.ChoiceField(choices=Sample.Preservation.values, required=False,
+                                           default=Sample.Preservation.SNAP_FROZEN)
+    amount = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    amount_units = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
+    barcode = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class StoreIn(serializers.Serializer):
+    box = serializers.IntegerField()
+    position = serializers.CharField(max_length=8)
+
+
+class UseIn(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[Sample.Status.USED_UP, Sample.Status.DISCARDED,
+                                              Sample.Status.SHIPPED])
+    reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")

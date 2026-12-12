@@ -60,6 +60,20 @@ The assistant may use two read-only tools: MGI's curated recombinase activity re
 
 Answers are cached for a day per question. What leaves the app is the typed question and public identifiers only — never a colony record, mouse ID, lab name or person. It is a reading aid, not advice about an experiment, and not an approval.
 
+### Studies and cohorts
+
+The **Studies** tab runs an in vivo experiment from cohort to freezer box.
+
+**Building a cohort.** Set filters (sex, age, how many per group) and the app lists who could be used — and, for everyone else, why not: an active breeder, an animal already on another study, the wrong protocol. Those reasons stay on screen rather than the animal quietly vanishing from the list.
+
+It then *proposes* a split. Nothing is written until a person confirms it. The split is stratified first (sex, litter, cage) and randomized inside each stratum, so one group can't end up with all the males; weight is handled by ranking animals and dealing them out of small blocks, which keeps group means close without making the split predictable. Where the result is weak — uneven groups, fewer animals than asked for, a group of one — it says so instead of looking tidy.
+
+Every split runs from a **seed**, which is saved on the study. The same animals, groups and seed give the same split again, so the method section can be written honestly and a reviewer can check it.
+
+**Running it.** Record each dose as it is actually given; the timepoints then count from that moment, so a dose given late moves its own collections. Collect a sample against a timepoint and it keeps the link back to the dose, so "how long after dosing was this really taken?" has an answer. Samples go into a square of a box, one sample per square; using a sample up frees the square.
+
+Animals that leave the study are **excluded with a required reason** and stay on screen — a study has to be able to report its dropouts, not lose them.
+
 ## Layout
 
 ```

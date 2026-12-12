@@ -221,3 +221,61 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; }
 .gaps { color: var(--muted); max-width: 70ch; }
 .provenance { margin: 1.25rem 0 0; padding-top: 0.6rem; border-top: 1px solid var(--line);
   color: var(--muted); font-size: 0.85rem; }
+
+/* ---- Studies -------------------------------------------------------- */
+.new-study { margin-bottom: 1rem; }
+.study-list { list-style: none; padding: 0; }
+.study-list li { padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.study-list a { font-size: 1.05rem; text-decoration: none; }
+
+.chip.status-draft { background: #e8eaee; color: var(--muted); }
+.chip.status-running { background: #dff3e6; color: var(--ok); }
+.chip.status-complete { background: #e8eef8; color: var(--accent); }
+.chip.status-abandoned { background: #fde2e0; color: var(--error); }
+
+.study-header { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.75rem 1rem; margin-bottom: 1rem; }
+.study-header .actions { margin-top: 0.5rem; }
+.study h2 { display: flex; align-items: center; gap: 0.75rem; font-size: 1.1rem; margin-top: 1.5rem; }
+.study h2 button.inline { min-height: 0; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+
+.groups, .animals, .schedule { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.groups th, .groups td, .animals th, .animals td { text-align: left; padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line); }
+.groups th, .animals th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.03em; }
+.animals .row-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.animals .row-actions button { min-height: 0; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+button.quiet { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.animals tr.detail > td { background: var(--bg); padding: 0.5rem 1rem; }
+
+.schedule td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+.schedule tr.done td { color: var(--muted); }
+.schedule tr.overdue td { background: #fff4cc; }
+.schedule button { min-height: 0; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+
+.cohort-builder { background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem; }
+.cohort-builder .filters { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.cohort-builder label { display: flex; flex-direction: column; font-size: 0.85rem;
+  color: var(--muted); gap: 0.2rem; }
+.cohort-builder .balance { border: 1px solid var(--line); border-radius: var(--radius);
+  margin: 0.75rem 0; padding: 0.5rem 0.75rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.cohort-builder .balance label { flex-direction: row; align-items: center; gap: 0.35rem;
+  color: var(--text); }
+.cohort-builder .seed-row { flex-direction: row; align-items: center; gap: 0.5rem;
+  color: var(--text); }
+.cohort-builder .seed-row input { font-family: ui-monospace, monospace; }
+
+.proposal { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.proposal .warnings { background: #fff4cc; border-radius: var(--radius); padding: 0.6rem 1.2rem;
+  margin: 0 0 0.75rem; }
+.group-cards { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.group-card { flex: 1 1 12rem; border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.6rem 0.8rem; }
+.group-card h4 { margin: 0 0 0.3rem; }
+.group-card ul { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
+.group-card li { padding: 0.15rem 0; }
+.proposal .blocked { margin-top: 0.75rem; color: var(--muted); font-size: 0.9rem; }
+.proposal .confirm { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem;
+  flex-wrap: wrap; }
