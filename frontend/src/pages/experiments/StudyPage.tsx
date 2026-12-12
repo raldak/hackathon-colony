@@ -10,6 +10,7 @@ import { useSession } from '../../session'
 import CohortBuilder from './CohortBuilder'
 import GroupEditor from './GroupEditor'
 import AnimalRow from './AnimalRow'
+import Measurements from './Measurements'
 
 export default function StudyPage() {
   const { id } = useParams()
@@ -106,6 +107,13 @@ export default function StudyPage() {
           </tbody>
         </table>
       )}
+
+      <h2>Readings</h2>
+      <p className="muted small">
+        Weights, intake, tolerance tests and endpoint chemistry. The chart redraws as the numbers
+        go in, so the study can be watched while it runs rather than read once it is over.
+      </p>
+      <Measurements study={study} animals={onStudy} />
 
       {dropped.length > 0 && <DroppedTable animals={dropped} />}
     </section>

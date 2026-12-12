@@ -1755,3 +1755,91 @@ button.link:hover:not(:disabled) {
   border-color: var(--accent-deep);
   color: #fff;
 }
+
+/* ——— Study readings: the entry grid and the charts ——————————————————————————— */
+
+.measurements { margin-top: .5rem; }
+.measure-bar {
+  display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end;
+  padding: .85rem 1rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--card); box-shadow: var(--shadow-1);
+}
+.measure-bar label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem;
+                     color: var(--muted); }
+.measure-bar select, .measure-bar input { min-height: var(--tap); font-size: 1rem; }
+.measure-bar button { margin-left: auto; }
+
+.measured-chips { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
+                  margin: .6rem 0 0; }
+
+.session-form {
+  margin-top: .75rem; padding: 1rem; border: 1px solid var(--accent-line);
+  border-radius: var(--radius); background: var(--accent-wash);
+}
+.session-form .row { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; }
+.session-form label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem;
+                      color: var(--muted); }
+.session-form input { width: 7rem; }
+.session-form button { margin-top: .75rem; }
+
+/* The chart. Grid and axes recede; the data is the only saturated thing on the card. */
+.chart {
+  margin: 1rem 0 0; padding: 1rem; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-1);
+}
+.chart figcaption {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  justify-content: space-between; margin-bottom: .5rem;
+}
+.chart .pad { padding: 2rem 0; }
+.chart-plot { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--ink-200); stroke-width: 1; }
+.chart .axis-line { stroke: var(--ink-300); stroke-width: 1; }
+.chart .axis-text { fill: var(--muted); font-size: 12px; }
+.chart .muted-text { fill: var(--ink-300); font-size: 11px; }
+.chart .series-label { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.chart .crosshair { stroke: var(--ink-300); stroke-width: 1; stroke-dasharray: 3 3; }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: 0 0 .4rem;
+                padding: 0; list-style: none; font-size: .85rem; }
+.chart-legend li { display: flex; align-items: center; gap: .35rem; }
+.swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px;
+          margin-right: .35rem; vertical-align: baseline; }
+
+.chart-tip {
+  position: absolute; top: .5rem; transform: translateX(-50%); pointer-events: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2); padding: .5rem .65rem; font-size: .85rem; min-width: 9rem;
+  z-index: 2;
+}
+.chart-tip .tip-head { margin: 0 0 .25rem; font-weight: 600; }
+.chart-tip ul { margin: 0; padding: 0; list-style: none; }
+.chart-tip li { white-space: nowrap; }
+
+.series-table, .auc { width: 100%; border-collapse: collapse; margin-top: .75rem;
+                      font-size: .9rem; }
+.series-table th, .series-table td, .auc th, .auc td {
+  padding: .35rem .6rem; border-bottom: 1px solid var(--line); text-align: left;
+  white-space: nowrap;
+}
+.auc { width: auto; min-width: 16rem; }
+.auc caption { text-align: left; font-size: .85rem; color: var(--muted);
+               padding-bottom: .25rem; }
+
+.entry-grid { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+.entry-grid th, .entry-grid td { padding: .3rem .5rem; border-bottom: 1px solid var(--line);
+                                 text-align: left; }
+.entry-grid th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.entry-grid input {
+  width: 5.5rem; min-height: 2.2rem; padding: .25rem .4rem; font-size: 1rem;
+  border: 1px solid var(--ink-200); border-radius: var(--radius-sm); background: var(--ink-050);
+}
+.entry-grid input:focus { background: #fff; border-color: var(--accent); outline: none;
+                          box-shadow: 0 0 0 3px var(--accent-soft); }
+.entry-grid tr:hover td { background: var(--accent-wash); }
+
+.warn-chip { background: var(--warn-wash); color: var(--warn); }
+.ok-note { color: var(--ok); background: var(--ok-wash); border: 1px solid var(--ok);
+           border-radius: var(--radius-sm); padding: .5rem .75rem; }
+.scroll-x { overflow-x: auto; }

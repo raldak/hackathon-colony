@@ -711,3 +711,66 @@ export type CardProposal = {
   notes: string[]
   animals: CardAnimal[]
 }
+
+// ——— Measurements taken during a study ———————————————————————————————————————
+// The shape of a measure decides how it is drawn, and the server decides the shape: a chart type
+// is a property of the data, not a thing the person at the bench should have to pick.
+
+export type Measure = {
+  key: string
+  label: string
+  units: string
+  shape: 'longitudinal' | 'curve' | 'endpoint'
+  group: string
+}
+
+export type MeasureCatalogue = {
+  groups: { name: string; measures: Measure[] }[]
+  curve_minutes: number[]
+}
+
+export type AssaySession = {
+  id: number
+  experiment: number
+  kind: 'gtt' | 'itt' | 'ptt' | 'meal' | 'other'
+  kind_label: string
+  label: string
+  title: string
+  performed_on: string
+  fast_hours: number | null
+  challenge_dose: number | null
+  challenge_units: string
+  route: string
+  readings: number
+  notes: string
+}
+
+/** One x on one group's line: every value behind it, and the summary drawn from them. */
+export type SeriesPoint = {
+  x: string | number | null
+  values: number[]
+  n: number
+  mean: number | null
+  sd: number | null
+  sem: number | null
+}
+
+export type SeriesGroup = {
+  group: number
+  label: string
+  code: string
+  is_control: boolean
+  points: SeriesPoint[]
+  animals: { assignment: number; uid: string; x: string | number | null; value: number }[]
+  auc?: number | null
+}
+
+export type Series = {
+  measure: string
+  label: string
+  units: string
+  shape: 'longitudinal' | 'curve' | 'endpoint'
+  blinded: boolean
+  auc_basis: string | null
+  groups: SeriesGroup[]
+}
