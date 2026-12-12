@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import CageList from './pages/CageList'
+import CageList from './pages/cages/CageList'
+import AddCage from './pages/cages/AddCage'
 import CagePage from './pages/CagePage'
 import Dashboard from './pages/Dashboard'
 import ImportList from './pages/imports/ImportList'
@@ -30,6 +31,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/cages" element={<CageList />} />
+          <Route path="/cages/new" element={<AddCage />} />
           <Route path="/cages/:barcode" element={<CagePage />} />
           <Route path="/imports" element={<ImportList />} />
           <Route path="/imports/:id" element={<ImportReview />} />

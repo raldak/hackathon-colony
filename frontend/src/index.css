@@ -494,3 +494,32 @@ a.stock:hover { background: var(--accent); color: var(--accent-text); border-col
   font-size: .9rem;
 }
 .box-grid .square[style] { border-width: 2px; }
+
+/* A cage tile reads like the card on the cage: who is in it, sex, age, line. */
+.occupants {
+  list-style: none;
+  margin: .35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: .15rem;
+  font-size: .8rem;
+}
+.occupants li { display: flex; gap: .4rem; align-items: baseline; }
+.occupants .uid { font-variant-numeric: tabular-nums; }
+.occupants .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-dot { color: var(--accent); font-weight: 700; }
+.mouse-note {
+  margin: .3rem 0 0;
+  padding-left: .5rem;
+  border-left: 2px solid var(--accent);
+  font-size: .85rem;
+  white-space: pre-wrap;
+}
+a.button {
+  display: inline-block;
+  padding: .35rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-decoration: none;
+}
+.narrow-page { max-width: 34rem; }

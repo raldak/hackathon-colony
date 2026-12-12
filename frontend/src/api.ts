@@ -50,6 +50,19 @@ export type Cage = {
   opened_on: string
   closed_on: string | null
   residents: string[]
+  occupants: Occupant[]
+  protocol_number: string | null
+  notes: string
+}
+
+// Enough of each animal to read a cage like its card: who, which sex, how old, which line.
+export type Occupant = {
+  id: number
+  uid: string
+  sex: 'M' | 'F' | 'U'
+  age_days: number | null
+  dob: string | null
+  strain_name: string | null
   notes: string
 }
 
@@ -63,12 +76,14 @@ export type Mouse = {
   dob: string | null
   age_days: number | null
   strain: number | null
+  strain_name: string | null
   generation: string
   status: string
   cage_barcode: string | null
   sire_uid: string | null
   dam_uid: string | null
   genotypes: Genotype[]
+  notes: string
 }
 
 export type Mating = {

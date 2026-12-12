@@ -40,17 +40,32 @@ class ProtocolSerializer(serializers.ModelSerializer):
 
 class CageSerializer(serializers.ModelSerializer):
     residents = serializers.SerializerMethodField()
+    occupants = serializers.SerializerMethodField()
     capacity = serializers.IntegerField(read_only=True)
+    protocol_number = serializers.CharField(source="protocol.number", read_only=True, default=None)
 
     class Meta:
         model = Cage
-        fields = ["id", "barcode", "kind", "status", "rack", "position", "protocol", "cost_center",
-                  "max_occupancy", "capacity", "opened_on", "closed_on", "residents", "extra", "notes"]
+        fields = ["id", "barcode", "kind", "status", "rack", "position", "protocol",
+                  "protocol_number", "cost_center", "max_occupancy", "capacity", "opened_on",
+                  "closed_on", "residents", "occupants", "extra", "notes"]
         read_only_fields = ["status", "closed_on"]
         extra_kwargs = {"barcode": {"required": False}}
 
     def get_residents(self, cage):
         return list(cage.residents().values_list("uid", flat=True))
+
+    def get_occupants(self, cage):
+        """Who is in here, enough to read a cage card from a list: sex, age, line.
+
+        The cage list needs this on every tile, so it comes with the cage rather than as one
+        request per cage.
+        """
+        return [{"id": m.pk, "uid": m.uid, "sex": m.sex, "age_days": m.age_days(),
+                 "dob": m.dob.isoformat() if m.dob else None,
+                 "strain_name": str(m.strain) if m.strain else None,
+                 "notes": m.notes}
+                for m in cage.residents().select_related("strain").order_by("uid")]
 
 
 class MouseSerializer(serializers.ModelSerializer):
@@ -59,12 +74,14 @@ class MouseSerializer(serializers.ModelSerializer):
     cage_barcode = serializers.CharField(source="cage.barcode", read_only=True, default=None)
     sire_uid = serializers.CharField(source="sire.uid", read_only=True, default=None)
     dam_uid = serializers.CharField(source="dam.uid", read_only=True, default=None)
+    strain_name = serializers.CharField(source="strain.__str__", read_only=True, default=None)
     initial_genotypes = serializers.DictField(child=serializers.CharField(), write_only=True, required=False,
                                               help_text='Founders only, e.g. {"Dele1": "fl/fl"}')
 
     class Meta:
         model = Mouse
-        fields = ["id", "uid", "ear_tag", "sex", "dob", "age_days", "strain", "generation", "status",
+        fields = ["id", "uid", "ear_tag", "sex", "dob", "age_days", "strain", "strain_name",
+                  "generation", "status",
                   "exit_date", "exit_reason", "cage", "cage_barcode", "litter", "sire", "sire_uid", "dam",
                   "dam_uid", "protocol", "origin", "source", "genotypes", "initial_genotypes", "extra", "notes"]
         read_only_fields = ["status", "exit_date", "exit_reason", "litter", "sire", "dam"]

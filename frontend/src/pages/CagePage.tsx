@@ -10,6 +10,18 @@ import { TaskRow } from './Dashboard'
 
 type Locus = { id: number; symbol: string; label: string; alleles: { symbol: string }[] }
 
+// People think about mouse age in weeks once a mouse is past weaning, and in days before that:
+// "P14" is a pup, "8w" is a mouse you can breed. Showing 1247 days helps nobody.
+export function ageLabel(days: number | null): string {
+  if (days === null) return 'age unknown'
+  if (days < 21) return `P${days}`
+  const weeks = Math.floor(days / 7)
+  const rest = days % 7
+  if (weeks < 52) return rest ? `${weeks}w ${rest}d` : `${weeks}w`
+  const months = Math.floor(days / 30.44)
+  return `${Math.floor(months / 12)}y ${months % 12}m`
+}
+
 export function today(): string {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -277,9 +289,9 @@ function LitterCard({ litter, canWrite }: { litter: Litter; canWrite: boolean })
 
 // ── mice: move, exit, genotype ─────────────────────────────────────────────
 
-type MouseAction = 'move' | 'exit' | 'genotype' | null
+type MouseAction = 'move' | 'exit' | 'genotype' | 'note' | null
 
-function MouseRow({ mouse, canWrite }: { mouse: Mouse; canWrite: boolean }) {
+export function MouseRow({ mouse, canWrite }: { mouse: Mouse; canWrite: boolean }) {
   const [action, setAction] = useState<MouseAction>(null)
   const close = () => setAction(null)
   return (
@@ -289,8 +301,15 @@ function MouseRow({ mouse, canWrite }: { mouse: Mouse; canWrite: boolean }) {
           <p className="mouse-id">
             <strong>{mouse.uid}</strong>
             <span className={`sex sex-${mouse.sex}`}>{SEX_LABEL[mouse.sex]}</span>
-            {mouse.age_days !== null && <span className="muted">{mouse.age_days} d</span>}
+            <span className="muted" title={mouse.dob ? `born ${mouse.dob}` : 'no date of birth recorded'}>
+              {ageLabel(mouse.age_days)}
+            </span>
             {mouse.generation && <span className="muted">{mouse.generation}</span>}
+            {mouse.ear_tag && <span className="muted" title="Ear tag">#{mouse.ear_tag}</span>}
+          </p>
+          <p className="muted small">
+            {mouse.strain_name ?? 'no line recorded'}
+            {mouse.dob && ` · born ${mouse.dob}`}
           </p>
           <p className="genotypes">
             {mouse.genotypes.length === 0 && <span className="muted">No genotypes</span>}
@@ -303,11 +322,13 @@ function MouseRow({ mouse, canWrite }: { mouse: Mouse; canWrite: boolean }) {
           {(mouse.sire_uid || mouse.dam_uid) && (
             <p className="muted small">Parents: {mouse.sire_uid ?? '?'} × {mouse.dam_uid ?? '?'}</p>
           )}
+          {mouse.notes && <p className="mouse-note">{mouse.notes}</p>}
         </div>
         {canWrite && !action && (
           <div className="row wrap">
             <button type="button" className="secondary" onClick={() => setAction('genotype')}>Genotype</button>
             <button type="button" className="secondary" onClick={() => setAction('move')}>Move</button>
+            <button type="button" className="secondary" onClick={() => setAction('note')}>Note</button>
             <button type="button" className="secondary" onClick={() => setAction('exit')}>Exit</button>
           </div>
         )}
@@ -315,7 +336,35 @@ function MouseRow({ mouse, canWrite }: { mouse: Mouse; canWrite: boolean }) {
       {action === 'move' && <MoveForm mouse={mouse} onClose={close} />}
       {action === 'exit' && <ExitForm mouse={mouse} onClose={close} />}
       {action === 'genotype' && <GenotypeForm mouse={mouse} onClose={close} />}
+      {action === 'note' && <NoteForm mouse={mouse} onClose={close} />}
     </li>
+  )
+}
+
+// Notes are a plain field on the mouse rather than a workflow, so this PATCHes instead of
+// posting an action. Anything that changes an animal's history still goes through a workflow.
+function NoteForm({ mouse, onClose }: { mouse: Mouse; onClose: () => void }) {
+  const [text, setText] = useState(mouse.notes)
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: () => api(`/api/mice/${mouse.id}/`, { method: 'PATCH', body: { notes: text } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['mice'] })
+      onClose()
+    },
+  })
+  return (
+    <ActionPanel title={`Note on ${mouse.uid}`} submitLabel="Save note" onCancel={onClose}
+      pending={save.isPending} error={save.error} onSubmit={() => save.mutate()}>
+      <label>Note
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} autoFocus
+          placeholder="e.g. hind limb clasping from 12w; singly housed after fighting" />
+      </label>
+      <p className="muted small">
+        Anyone in this workspace can read this. Keep welfare decisions with the people responsible
+        for them; this is a record, not an instruction.
+      </p>
+    </ActionPanel>
   )
 }
 
