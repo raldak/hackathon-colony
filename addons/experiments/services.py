@@ -274,8 +274,9 @@ def store_sample(sample: Sample, box: Box, position: str, *, actor=None) -> Samp
     position = (position or "").strip().upper()
     if sample.status != Sample.Status.STORED:
         raise StudyError(f"{sample.uid} is {sample.get_status_display().lower()} and can't be stored")
-    if box.rack.freezer.lab_id != sample.lab_id:
-        raise StudyError(f"{box} belongs to another lab")
+    if sample.lab_id not in box.rack.freezer.labs_allowed():
+        raise StudyError(f"{box} is in a freezer that {sample.lab.name} does not share. "
+                         f"Share the freezer with that workspace first, or pick another box.")
     if not box.position_exists(position):
         raise StudyError(f"{position or 'that position'} is not a square in {box} "
                          f"({box.rows} x {box.columns})")

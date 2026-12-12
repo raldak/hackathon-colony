@@ -22,14 +22,14 @@ save(), so the study invariants and the event trail always apply.
 
 from __future__ import annotations
 
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from colony.api import LabScoped, router
-from colony.models import Mouse
+from colony.models import Lab, Mouse
 
 from . import cohort as cohort_builder
 from . import services
@@ -280,7 +280,9 @@ class SampleViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
     def store(self, request, pk=None):
         sample = self.get_object()
         wanted = _checked(StoreIn, request)
-        box = Box.objects.filter(pk=wanted["box"], rack__freezer__lab=sample.lab).first()
+        box = Box.objects.filter(Q(rack__freezer__lab=sample.lab)
+                                 | Q(rack__freezer__shared_with=sample.lab),
+                                 pk=wanted["box"]).first()
         if box is None:
             return Response({"detail": "unknown box"}, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -307,6 +309,33 @@ class StorageViewSet(LabScoped, viewsets.ModelViewSet):
     with a message that says what to do instead.
     """
 
+    shared_path = "shared_with"   # ORM path from the model to the labs it is shared with
+
+    def get_queryset(self):
+        """Visible if your workspace owns it or the owner shared it with you."""
+        qs = super(LabScoped, self).get_queryset()
+        user = self.request.user
+        if not user.is_superuser:
+            qs = qs.filter(Q(**{f"{self.lab_path}__memberships__user": user})
+                           | Q(**{f"{self.shared_path}__memberships__user": user}))
+        lab = self.request.query_params.get("lab")
+        if lab:
+            if not lab.isdigit():
+                raise ValidationError({"lab": "lab must be a numeric id"})
+            qs = qs.filter(Q(**{self.lab_path: lab}) | Q(**{self.shared_path: lab}))
+        qs = qs.distinct()          # a freezer shared with two of your workspaces is still one row
+        return qs if qs.ordered else qs.order_by("pk")
+
+    def freezer_of(self, obj) -> Freezer:
+        if isinstance(obj, Freezer):
+            return obj
+        return obj.freezer if isinstance(obj, Rack) else obj.rack.freezer
+
+    def labs_of(self, obj) -> list[Lab]:
+        """Reading is allowed from the owning workspace and every one it is shared with."""
+        freezer = self.freezer_of(obj)
+        return [freezer.lab, *freezer.shared_with.all()]
+
     def destroy(self, request, *args, **kwargs):
         try:
             return super().destroy(request, *args, **kwargs)
@@ -328,30 +357,38 @@ class RackViewSet(StorageViewSet):
     queryset = Rack.objects.select_related("freezer")
     serializer_class = RackSerializer
     lab_path = "freezer__lab"
+    shared_path = "freezer__shared_with"
 
 
 class BoxViewSet(StorageViewSet):
     queryset = Box.objects.select_related("rack", "rack__freezer")
     serializer_class = BoxSerializer
     lab_path = "rack__freezer__lab"
+    shared_path = "rack__freezer__shared_with"
 
     @action(detail=True, methods=["get"])
     def contents(self, request, pk=None):
         """What is in each square, so a box can be drawn as the grid it is."""
         box = self.get_object()
         held = {s.position: s for s in box.samples.filter(status=Sample.Status.STORED)
-                .select_related("mouse")}
+                .select_related("mouse", "lab")}
         squares = []
         for row in range(box.rows):
             for column in range(1, box.columns + 1):
                 position = f"{chr(ord('A') + row)}{column}"
                 sample = held.get(position)
+                # A shared box holds samples from more than one workspace, so each square says
+                # which one and which species it came from; otherwise two rows of tubes look alike.
+                species = sample.lab.species_info if sample else None
                 squares.append({
                     "position": position,
                     "sample": sample.pk if sample else None,
                     "uid": sample.uid if sample else None,
                     "tissue": sample.tissue if sample else None,
                     "mouse_uid": sample.mouse.uid if sample else None,
+                    "workspace": sample.lab.name if sample else None,
+                    "species": species.name if species else None,
+                    "species_colour": species.colour if species else None,
                 })
         return Response({"box": BoxSerializer(box).data, "squares": squares})
 

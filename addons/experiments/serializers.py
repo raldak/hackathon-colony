@@ -86,13 +86,20 @@ class SampleSerializer(serializers.ModelSerializer):
 
 class FreezerSerializer(serializers.ModelSerializer):
     racks = serializers.SerializerMethodField()
+    owner_name = serializers.CharField(source="lab.name", read_only=True)
+    shared_with_names = serializers.SerializerMethodField()
 
     class Meta:
         model = Freezer
-        fields = ("id", "name", "temperature_c", "location", "racks")
+        fields = ("id", "name", "temperature_c", "location", "racks",
+                  "lab", "owner_name", "shared_with", "shared_with_names")
+        read_only_fields = ("lab",)
 
     def get_racks(self, freezer) -> list[dict]:
         return [{"id": rack.pk, "name": rack.name} for rack in freezer.racks.all()]
+
+    def get_shared_with_names(self, freezer) -> list[str]:
+        return [lab.name for lab in freezer.shared_with.all()]
 
 
 class RackSerializer(serializers.ModelSerializer):

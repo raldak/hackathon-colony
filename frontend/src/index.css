@@ -466,3 +466,31 @@ a.stock:hover { background: var(--accent); color: var(--accent-text); border-col
 .login-help { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 .login-help h2 { font-size: 0.95rem; }
 .login-help li { font-size: 0.9rem; padding: 0.3rem 0; border-bottom: none; }
+
+/* A freezer shared between workspaces, and the species a square's tube came from. */
+.tag {
+  display: inline-block;
+  margin-left: .5rem;
+  padding: .05rem .4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 400;
+  color: var(--muted);
+  vertical-align: middle;
+}
+.sharing {
+  margin: .5rem 0;
+  padding: .5rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sharing legend { padding: 0 .3rem; }
+.sharing p { margin: .4rem 0 0; }
+.check {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+  font-size: .9rem;
+}
+.box-grid .square[style] { border-width: 2px; }

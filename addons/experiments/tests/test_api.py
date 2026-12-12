@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from django.contrib.auth import get_user_model
 
-from colony.models import Membership
+from colony.models import Lab, Membership, Mouse
 
 from addons.experiments.models import Assignment, Box, Experiment, Freezer, Rack, Sample, Timepoint
 
@@ -250,3 +250,91 @@ class RunStudyApiTests(ApiTestCase):
                           {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
         self.assertEqual(clash.status_code, 400)
         self.assertIn("already holds", clash.json()["detail"])
+
+
+class SharedFreezerTests(ApiTestCase):
+    """A -80 is furniture in a room, not the property of one workspace.
+
+    A lab running mice and rats keeps one freezer and puts both species' tubes in it, sometimes in
+    the same box. So a freezer has an owner and a list of workspaces it is shared with, and a
+    sample from any of them can go into it; each square still says whose sample it is.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.freezer = Freezer.objects.create(lab=self.lab, name="SYN -80", temperature_c=-80)
+        self.rack = Rack.objects.create(freezer=self.freezer, name="R1")
+        self.box = Box.objects.create(rack=self.rack, name="Shared box", rows=2, columns=3)
+
+        self.rats = Lab.objects.create(name="SYN rat workspace", species="rat", id_prefix="R")
+        Membership.objects.create(lab=self.rats, user=self.user, role="member")
+        self.rat = Mouse.objects.create(lab=self.rats, uid="SYN-RAT-1", sex="F")
+
+    def share(self):
+        self.freezer.shared_with.add(self.rats)
+
+    def collect_rat_sample(self):
+        response = self.post("/api/samples/collect/", {
+            "lab": self.rats.pk, "mouse": self.rat.pk, "tissue": "plasma", "uid": "SYN-RAT-S1"})
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()["id"]
+
+    def test_an_unshared_freezer_is_invisible_to_the_other_workspace(self):
+        body = self.client.get(f"/api/freezers/?lab={self.rats.pk}").json()
+        self.assertEqual(body["count"], 0)
+
+    def test_sharing_makes_the_freezer_and_its_boxes_visible(self):
+        self.share()
+        freezers = self.client.get(f"/api/freezers/?lab={self.rats.pk}").json()
+        self.assertEqual(freezers["count"], 1)
+        shown = freezers["results"][0]
+        self.assertEqual(shown["owner_name"], self.lab.name)
+        self.assertEqual(shown["shared_with_names"], [self.rats.name])
+
+        boxes = self.client.get(f"/api/boxes/?lab={self.rats.pk}").json()
+        self.assertEqual([b["id"] for b in boxes["results"]], [self.box.pk])
+
+    def test_a_rat_sample_cannot_go_into_a_freezer_that_is_not_shared(self):
+        sample_id = self.collect_rat_sample()
+        response = self.post(f"/api/samples/{sample_id}/store/",
+                             {"lab": self.rats.pk, "box": self.box.pk, "position": "A1"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("unknown box", response.json()["detail"])
+
+    def test_two_species_share_one_box_and_each_square_says_which(self):
+        self.share()
+        rat_sample = self.collect_rat_sample()
+        stored = self.post(f"/api/samples/{rat_sample}/store/",
+                           {"lab": self.rats.pk, "box": self.box.pk, "position": "A1"})
+        self.assertEqual(stored.status_code, 200, stored.content)
+
+        animal = self.mouse("SYN-SHARE")
+        mouse_sample = self.post("/api/samples/collect/", {
+            "lab": self.lab.pk, "mouse": animal.pk, "tissue": "plasma", "uid": "SYN-MOUSE-S1"})
+        self.post(f"/api/samples/{mouse_sample.json()['id']}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "A2"})
+
+        squares = {s["position"]: s for s in
+                   self.client.get(f"/api/boxes/{self.box.pk}/contents/?lab={self.rats.pk}")
+                   .json()["squares"]}
+        self.assertEqual(squares["A1"]["species"], "Rat")
+        self.assertEqual(squares["A1"]["workspace"], self.rats.name)
+        self.assertEqual(squares["A2"]["species"], "Mouse")
+        self.assertNotEqual(squares["A1"]["species_colour"], squares["A2"]["species_colour"],
+                            "the two species need to be told apart at a glance")
+
+    def test_the_borrowing_workspace_may_read_but_not_rename_the_freezer(self):
+        """Sharing lets you store samples, not reorganize someone else's freezer."""
+        self.share()
+        rat_only = get_user_model().objects.create_user("rat-only", password="pw-for-tests")
+        Membership.objects.create(lab=self.rats, user=rat_only, role="member")
+        self.client.force_login(rat_only)
+
+        read = self.client.get(f"/api/freezers/{self.freezer.pk}/?lab={self.rats.pk}")
+        self.assertEqual(read.status_code, 200, "they have to see it to store anything in it")
+
+        renamed = self.client.patch(f"/api/freezers/{self.freezer.pk}/?lab={self.rats.pk}",
+                                    {"name": "mine now"}, content_type="application/json")
+        self.assertEqual(renamed.status_code, 403)
+        self.freezer.refresh_from_db()
+        self.assertEqual(self.freezer.name, "SYN -80")

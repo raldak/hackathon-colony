@@ -70,7 +70,10 @@ function FreezerCard({ freezer, boxes, busy, send, onOpenBox }: {
   send: Send
   onOpenBox: (box: Box) => void
 }) {
+  const { lab, session } = useSession()
   const [rackName, setRackName] = useState('')
+  const ours = freezer.lab === lab?.id
+  const others = (session?.authenticated ? session.labs : []).filter((w) => w.id !== freezer.lab)
 
   return (
     <div className="freezer-card">
@@ -78,34 +81,68 @@ function FreezerCard({ freezer, boxes, busy, send, onOpenBox }: {
         {freezer.name}
         {freezer.temperature_c !== null && <span className="muted small"> {freezer.temperature_c}°C</span>}
         {freezer.location && <span className="muted small"> · {freezer.location}</span>}
+        {!ours && <span className="tag"> shared by {freezer.owner_name}</span>}
       </h3>
+
+      {ours && others.length > 0 && (
+        <fieldset className="sharing">
+          <legend className="muted small">Shared with</legend>
+          {others.map((workspace) => {
+            const on = freezer.shared_with.includes(workspace.id)
+            return (
+              <label key={workspace.id} className="check">
+                <input type="checkbox" checked={on} disabled={busy}
+                       onChange={() => {
+                         const next = on
+                           ? freezer.shared_with.filter((id) => id !== workspace.id)
+                           : [...freezer.shared_with, workspace.id]
+                         void send(`/api/freezers/${freezer.id}/`, 'PATCH', { shared_with: next })
+                       }} />
+                <span>{workspace.name} · {workspace.species_info.plural}</span>
+              </label>
+            )
+          })}
+          <p className="muted small">
+            A shared freezer takes samples from any of these workspaces, in the same box if you
+            like. Each tube still belongs to the workspace it came from.
+          </p>
+        </fieldset>
+      )}
 
       {freezer.racks.map((rack) => (
         <RackRow key={rack.id} rack={rack} boxes={boxes.filter((b) => b.rack === rack.id)}
-                 busy={busy} send={send} onOpenBox={onOpenBox} />
+                 busy={busy} send={send} onOpenBox={onOpenBox} ours={ours} />
       ))}
 
-      <form className="add-row" onSubmit={async (event: FormEvent) => {
-        event.preventDefault()
-        if (!rackName.trim()) return
-        if (await send('/api/racks/', 'POST', { freezer: freezer.id, name: rackName.trim() })) {
-          setRackName('')
-        }
-      }}>
-        <input value={rackName} onChange={(e) => setRackName(e.target.value)}
-               placeholder="Rack or shelf name" maxLength={60} aria-label="Rack name" />
-        <button type="submit" disabled={busy || !rackName.trim()}>Add rack</button>
-      </form>
+      {ours ? (
+        <form className="add-row" onSubmit={async (event: FormEvent) => {
+          event.preventDefault()
+          if (!rackName.trim()) return
+          if (await send('/api/racks/', 'POST', { freezer: freezer.id, name: rackName.trim() })) {
+            setRackName('')
+          }
+        }}>
+          <input value={rackName} onChange={(e) => setRackName(e.target.value)}
+                 placeholder="Rack or shelf name" maxLength={60} aria-label="Rack name" />
+          <button type="submit" disabled={busy || !rackName.trim()}>Add rack</button>
+        </form>
+      ) : (
+        <p className="muted small">
+          {freezer.owner_name} looks after this freezer, so its racks and boxes are set up there.
+          You can store samples in them.
+        </p>
+      )}
     </div>
   )
 }
 
-function RackRow({ rack, boxes, busy, send, onOpenBox }: {
+function RackRow({ rack, boxes, busy, send, onOpenBox, ours }: {
   rack: { id: number; name: string }
   boxes: Box[]
   busy: boolean
   send: Send
   onOpenBox: (box: Box) => void
+  ours: boolean
 }) {
   const [name, setName] = useState('')
   const [size, setSize] = useState('9')
@@ -118,7 +155,7 @@ function RackRow({ rack, boxes, busy, send, onOpenBox }: {
           <li key={box.id}>
             <button type="button" className="link" onClick={() => onOpenBox(box)}>{box.name}</button>
             <span className="muted small"> {box.used}/{box.capacity}</span>
-            <button type="button" className="quiet" disabled={busy || box.used > 0}
+            {ours && <button type="button" className="quiet" disabled={busy || box.used > 0}
                     title={box.used > 0 ? 'This box holds samples, so it cannot be removed'
                                         : 'Remove this box'}
                     onClick={() => {
@@ -127,12 +164,12 @@ function RackRow({ rack, boxes, busy, send, onOpenBox }: {
                       }
                     }}>
               Remove
-            </button>
+            </button>}
           </li>
         ))}
       </ul>
 
-      <form className="add-row" onSubmit={async (event: FormEvent) => {
+      {ours && <form className="add-row" onSubmit={async (event: FormEvent) => {
         event.preventDefault()
         if (!name.trim()) return
         const grid = Number(size) || 9
@@ -150,7 +187,7 @@ function RackRow({ rack, boxes, busy, send, onOpenBox }: {
           <option value="10">10 × 10</option>
         </select>
         <button type="submit" disabled={busy || !name.trim()}>Add box</button>
-      </form>
+      </form>}
     </div>
   )
 }

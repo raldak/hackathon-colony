@@ -8,6 +8,7 @@ export default function BoxGrid({ box, onClose }: { box: Box; onClose: () => voi
   const { lab } = useSession()
   const [squares, setSquares] = useState<Square[]>([])
   const [picked, setPicked] = useState<Square | null>(null)
+  const species = new Set(squares.map((s) => s.species).filter((s): s is string => !!s))
 
   useEffect(() => {
     let cancelled = false
@@ -28,6 +29,12 @@ export default function BoxGrid({ box, onClose }: { box: Box; onClose: () => voi
         <p className="muted small">
           {box.freezer_name} / {box.rack_name} · {box.used} of {box.capacity} squares used
         </p>
+        {species.size > 1 && (
+          <p className="muted small">
+            This box holds {[...species].join(' and ')} samples. That is allowed: the box is the
+            place, the workspace is whose sample it is.
+          </p>
+        )}
 
         <div className="box-grid" style={{ gridTemplateColumns: `repeat(${box.columns}, 1fr)` }}>
           {squares.map((square) => (
@@ -35,9 +42,12 @@ export default function BoxGrid({ box, onClose }: { box: Box; onClose: () => voi
               key={square.position}
               type="button"
               className={`square ${square.sample !== null ? 'taken' : ''}`}
+              // A shared box holds more than one species, so a full square is tinted with the
+              // species colour of the workspace the tube came from.
+              style={square.species_colour ? { borderColor: square.species_colour } : undefined}
               onClick={() => setPicked(square.sample !== null ? square : null)}
               title={square.sample !== null
-                ? `${square.uid} — ${square.tissue} from ${square.mouse_uid}`
+                ? `${square.uid} — ${square.tissue} from ${square.mouse_uid} (${square.species})`
                 : `${square.position} is free`}
             >
               {square.position}
@@ -48,6 +58,11 @@ export default function BoxGrid({ box, onClose }: { box: Box; onClose: () => voi
         {picked && (
           <p className="picked-square">
             <strong>{picked.position}</strong> — {picked.uid}: {picked.tissue} from {picked.mouse_uid}
+            {picked.species && (
+              <span className="tag" style={{ borderColor: picked.species_colour ?? undefined }}>
+                {picked.species} · {picked.workspace}
+              </span>
+            )}
           </p>
         )}
 

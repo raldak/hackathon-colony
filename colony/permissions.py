@@ -42,8 +42,15 @@ def resolve_lab(request, minimum: str) -> Lab:
 
 
 class LabRole(BasePermission):
-    """Object level: any member of the object's lab can read; writes need view.write_role."""
+    """Object level: any member of the object's lab can read; writes need view.write_role.
+
+    A view whose objects can be shared between workspaces (a freezer serving both the mouse and
+    the rat workspace) defines ``labs_of``; then a member of any of those workspaces may read it,
+    while writing it still needs the role in the workspace that owns it.
+    """
 
     def has_object_permission(self, request, view, obj):
-        minimum = "viewer" if request.method in SAFE_METHODS else getattr(view, "write_role", "member")
-        return has_role(request.user, view.lab_of(obj), minimum)
+        if request.method in SAFE_METHODS:
+            labs = view.labs_of(obj) if hasattr(view, "labs_of") else [view.lab_of(obj)]
+            return any(has_role(request.user, lab, "viewer") for lab in labs)
+        return has_role(request.user, view.lab_of(obj), getattr(view, "write_role", "member"))

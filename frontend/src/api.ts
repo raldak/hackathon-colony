@@ -319,6 +319,12 @@ export type Freezer = {
   temperature_c: number | null
   location: string
   racks: { id: number; name: string }[]
+  // A freezer belongs to the workspace that looks after it and can be shared with others, so one
+  // -80 serves the mouse and the rat workspace and a box in it holds both species' tubes.
+  lab: number
+  owner_name: string
+  shared_with: number[]
+  shared_with_names: string[]
 }
 
 export type Box = {
@@ -341,6 +347,10 @@ export type Square = {
   uid: string | null
   tissue: string | null
   mouse_uid: string | null
+  // A shared box holds samples from more than one workspace, so each square says whose it is.
+  workspace: string | null
+  species: string | null
+  species_colour: string | null
 }
 
 // Line Explorer. Every citation in `answer` was checked against `sources` on the server;

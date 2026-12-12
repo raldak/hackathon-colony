@@ -221,7 +221,19 @@ class DosingEvent(Stamped):
 # ── storage: freezer > rack > box > position ────────────────────────────────
 
 class Freezer(Stamped):
-    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="freezers")
+    """A freezer is facility furniture, not a workspace's property.
+
+    One -80 serves whoever is in the room, and a box in it holds mouse plasma next to rat plasma
+    because that is how a lab actually works. So a freezer has an owning workspace, which is the
+    one responsible for it, plus the workspaces it is shared with; members of any of them can see
+    it and store samples in it. Each sample keeps its own workspace, so a shared box can hold
+    samples from several species and every sample still belongs to exactly one of them.
+    """
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="freezers",
+                            help_text="The workspace that looks after this freezer")
+    shared_with = models.ManyToManyField(Lab, blank=True, related_name="shared_freezers",
+                                         help_text="Other workspaces that may store samples here")
     name = models.CharField(max_length=60, help_text="e.g. -80 #3")
     temperature_c = models.IntegerField(null=True, blank=True, help_text="e.g. -80, -20, 4")
     location = models.CharField(max_length=120, blank=True, help_text="Room or building")
@@ -232,6 +244,10 @@ class Freezer(Stamped):
 
     def __str__(self):
         return self.name
+
+    def labs_allowed(self) -> set[int]:
+        """Every workspace that may store a sample here: the owner and anyone shared with."""
+        return {self.lab_id, *self.shared_with.values_list("pk", flat=True)}
 
 
 class Rack(Stamped):
