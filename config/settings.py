@@ -162,7 +162,7 @@ COLONY_SITE = {
 }
 
 COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS",
-                                      "www.informatics.jax.org,www.ebi.ac.uk,pubchem.ncbi.nlm.nih.gov")
+                                      "www.informatics.jax.org,www.ebi.ac.uk,pubchem.ncbi.nlm.nih.gov,rest.rgd.mcw.edu")
 COLONY_EXTERNAL_TIMEOUT = float(os.environ.get("COLONY_EXTERNAL_TIMEOUT", "20"))      # seconds per request
 COLONY_EXTERNAL_USER_AGENT = os.environ.get("COLONY_EXTERNAL_USER_AGENT", "colony-app/0.1 (research software)")
 

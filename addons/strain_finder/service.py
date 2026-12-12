@@ -23,11 +23,12 @@ from urllib.parse import quote
 
 from django.db.models import Q
 
-from addons.external_sources import impc, mgi, stocks
+from addons.external_sources import impc, mgi, rgd, stocks
 from addons.external_sources.http import SourceError
 from colony.models import Locus, Strain
 
 MAX_QUERY = 120
+MOUSE_ONLY = "mice only"
 CRE_HINT = re.compile(r"(cre|flp|dre)", re.IGNORECASE)
 
 
@@ -65,37 +66,52 @@ def in_colony(lab, query: str) -> dict:
     }
 
 
-def elsewhere(query: str, symbol: str) -> list[dict]:
+def elsewhere(species, query: str, symbol: str) -> list[dict]:
     """Searches for a person to open. We link; we don't scrape these."""
-    return [
-        {"name": "IMSR", "what": "every repository holding a mouse line, worldwide",
-         "url": f"https://www.findmice.org/summary?query={quote(query)}"},
-        {"name": "MGI", "what": "official nomenclature, alleles and phenotypes",
-         "url": f"https://www.informatics.jax.org/quicksearch/summary?query={quote(query)}"},
-        {"name": "IMPC", "what": f"phenotype data for {symbol}",
-         "url": impc.IMPC_GENE_URL.format(symbol=quote(symbol))},
-    ]
+    links = [{"name": name, "what": what, "url": url.format(query=quote(query))}
+             for name, what, url in species.links]
+    if species.repositories:
+        links.append({"name": "IMPC", "what": f"phenotype data for {symbol}",
+                      "url": impc.IMPC_GENE_URL.format(symbol=quote(symbol))})
+    return links
 
 
 def find(lab, raw_query: str) -> dict:
-    """One search. An outside source being down degrades the answer; it doesn't lose the rest."""
+    """One search, in this workspace's species.
+
+    Sources that cannot answer for this species are left out and said so, rather than returning
+    mouse results for a rat gene — which would look like an answer and be wrong.
+    """
+    species = lab.species_info
     query = clean_query(raw_query)
     symbol = _gene_symbol(query)
     result = {
         "query": query, "gene_symbol": symbol,
-        "repositories": [], "stocks": [], "drivers": [], "in_colony": in_colony(lab, query),
-        "elsewhere": elsewhere(query, symbol), "problems": [],
+        "species": species.as_dict(),
+        "gene": None, "repositories": [], "stocks": [], "drivers": [],
+        "in_colony": in_colony(lab, query),
+        "elsewhere": elsewhere(species, query, symbol), "problems": [], "not_covered": [],
     }
-    try:
-        found = impc.search(symbol)
-        result["repositories"] = [p.as_dict() for p in found.products]
-    except SourceError as error:
-        result["problems"].append(f"IMPC: {error}")
-    try:
-        result["stocks"] = [s.as_dict() for s in stocks.for_gene(symbol)]
-    except SourceError as error:
-        result["problems"].append(f"MGI stock numbers: {error}")
-    if CRE_HINT.search(query):
+    if species.repositories:
+        try:
+            found = impc.search(symbol)
+            result["repositories"] = [p.as_dict() for p in found.products]
+        except SourceError as error:
+            result["problems"].append(f"IMPC: {error}")
+        try:
+            result["stocks"] = [s.as_dict() for s in stocks.for_gene(symbol)]
+        except SourceError as error:
+            result["problems"].append(f"MGI stock numbers: {error}")
+    else:
+        result["not_covered"].append(
+            f"Repository products and stock numbers come from the IMPC and MGI, which cover "
+            f"{MOUSE_ONLY}. For {species.plural}, use the searches below.")
+    if species.key == "rat":
+        try:
+            result["gene"] = rgd.lookup(symbol).as_dict()
+        except SourceError as error:
+            result["problems"].append(f"RGD: {error}")
+    if species.line_explorer and CRE_HINT.search(query):
         try:
             result["drivers"] = [a.as_dict() for a in mgi.search_recombinase(query)[:10]]
         except SourceError as error:

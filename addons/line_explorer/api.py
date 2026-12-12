@@ -33,7 +33,17 @@ class LineExplorerView(APIView):
     throttle_scope = "assistant"
 
     def post(self, request):
-        resolve_lab(request, "viewer")           # must belong to a lab; reading is enough
+        lab = resolve_lab(request, "viewer")     # must belong to a lab; reading is enough
+        species = lab.species_info
+        if not species.line_explorer:
+            # MGI's curated recombinase report covers mice. Answering a rat question from it would
+            # look like an answer and be wrong.
+            return Response(
+                {"detail": f"The Line Explorer reads MGI's recombinase activity report, which "
+                           f"covers mice. There is no equivalent curated source for "
+                           f"{species.plural} wired up yet, so this workspace can't be answered "
+                           f"from it. {species.gene_source} is the place to start by hand."},
+                status=status.HTTP_400_BAD_REQUEST)
         form = QuestionIn(data=request.data)
         form.is_valid(raise_exception=True)
         try:

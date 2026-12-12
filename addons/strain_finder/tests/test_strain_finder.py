@@ -185,3 +185,55 @@ class SymbolTests(FinderTestCase):
 
     def test_the_impc_link_is_built_from_the_gene_symbol(self):
         self.assertIn("Mfn2", impc.IMPC_GENE_URL.format(symbol="Mfn2"))
+
+
+class RatWorkspaceTests(FinderTestCase):
+    """A rat workspace must not quietly answer with mouse data."""
+
+    def setUp(self):
+        super().setUp()
+        self.rats = Lab.objects.create(name="Synthetic rat workspace", species="rat")
+        Membership.objects.create(lab=self.rats, user=self.user, role="manager")
+
+    def test_mouse_only_sources_are_skipped_and_explained(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        found = service.find(self.rats, "Mfn2")
+        self.assertEqual(found["species"]["key"], "rat")
+        self.assertEqual(found["repositories"], [])
+        self.assertEqual(found["stocks"], [])
+        self.assertTrue(found["not_covered"], "silence would read as 'no line exists'")
+        self.assertIn("mice only", " ".join(found["not_covered"]))
+        http._open.assert_called_once()      # RGD only; IMPC and MGI were never asked
+
+    def test_a_rat_gene_is_identified_through_rgd(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        found = service.find(self.rats, "Mfn2")
+        self.assertEqual(found["gene"]["symbol"], "Mfn2")
+        self.assertEqual(found["gene"]["rgd_id"], 628843)
+        self.assertIn("rgd.mcw.edu", found["gene"]["url"])
+        self.assertEqual(found["problems"], [])
+
+    def test_the_link_outs_are_the_rat_ones(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        found = service.find(self.rats, "Mfn2")
+        names = [link["name"] for link in found["elsewhere"]]
+        self.assertIn("RGD", names)
+        self.assertIn("RRRC", names)
+        self.assertNotIn("IMSR", names, "IMSR is a mouse resource")
+        self.assertNotIn("IMPC", names)
+
+    def test_a_cre_search_in_rats_does_not_reach_for_the_mouse_report(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        service.find(self.rats, "Vil1-cre")
+        for call in http._open.call_args_list:
+            self.assertNotIn("informatics.jax.org", call[0][0])
+
+    def test_rat_husbandry_defaults_replace_the_mouse_ones(self):
+        self.assertEqual(self.rats.policy.gestation_days, 22)
+        self.assertEqual(self.lab.policy.gestation_days, 19)
+
+    def test_a_workspace_can_still_override_the_species_defaults(self):
+        self.rats.config = {"policy": {"gestation_days": 23}}
+        self.rats.save()
+        self.assertEqual(self.rats.policy.gestation_days, 23)
+        self.assertEqual(self.rats.policy.max_adults_per_cage, 2, "other rat defaults survive")

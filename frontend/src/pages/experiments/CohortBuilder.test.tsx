@@ -23,10 +23,15 @@ const plan: CohortPlan = {
   warnings: ['groups are uneven: Vehicle n=1'],
 }
 
+const mouse = {
+  key: 'mouse', name: 'Mouse', plural: 'mice', latin: 'Mus musculus', colour: '#2f6f4e',
+  line_explorer: true, repositories: true, gene_source: 'MGI',
+}
+
 const session = {
   authenticated: true,
   username: 'demo',
-  labs: [{ id: 7, name: 'Synthetic lab', role: 'member' }],
+  labs: [{ id: 7, name: 'Synthetic lab', role: 'member', species: 'mouse', species_info: mouse }],
 }
 
 function mockFetch() {

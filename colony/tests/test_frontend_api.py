@@ -44,7 +44,11 @@ class SessionTests(APITestCase):
                                          format="json", HTTP_X_CSRFTOKEN=token)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data["username"], "tech")
-        self.assertEqual(response.data["labs"], [{"id": self.lab.pk, "name": "Session Lab", "role": "member"}])
+        self.assertEqual(response.data["labs"],
+                         [{"id": self.lab.pk, "name": "Session Lab", "role": "member",
+                           "species": "mouse", "species_info": self.lab.species_info.as_dict()}])
+        # The browser paints the page in this colour, so it has to arrive with the session.
+        self.assertTrue(response.data["labs"][0]["species_info"]["colour"])
         self.assertEqual(self.csrf_client.get("/api/tasks/").status_code, 200)
 
         token = self.csrf_client.cookies["csrftoken"].value  # rotated on login

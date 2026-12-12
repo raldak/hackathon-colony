@@ -71,8 +71,8 @@ export default function StrainFinder() {
     <section className="finder">
       <h1>Strain Finder{lab ? ` · ${lab.name}` : ''}</h1>
       <p className="muted">
-        Search a gene, allele or driver. This checks your own colony first, then asks the IMPC which
-        repository distributes the line and in what form.
+        Search a gene, allele or driver. This checks your own colony first, then asks the sources
+        that cover {lab?.species_info.plural ?? 'this species'}.
       </p>
 
       <form
@@ -154,6 +154,21 @@ function Results({ result, saved, canWrite, onSave }: {
   return (
     <div className="results">
       {result.problems.map((problem) => <p key={problem} className="warn">{problem}</p>)}
+      {result.not_covered.map((line) => <p key={line} className="warn">{line}</p>)}
+
+      {result.gene && (
+        <>
+          <h2>The gene</h2>
+          <p>
+            <a href={result.gene.url} target="_blank" rel="noreferrer">
+              <strong>{result.gene.symbol}</strong>
+            </a>{' '}
+            <span className="muted">RGD:{result.gene.rgd_id}</span>
+            {result.gene.name && <> — {result.gene.name}</>}
+          </p>
+          {result.gene.description && <p className="muted small">{result.gene.description}</p>}
+        </>
+      )}
 
       <h2>Already in this colony</h2>
       {strains.length === 0 && loci.length === 0 ? (

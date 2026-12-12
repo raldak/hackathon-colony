@@ -105,3 +105,15 @@ Agents: main session (models and services), assistant-builder and external-data 
 Done when: a cohort can be built, randomized reproducibly, dosed, and sampled, and every sample traces back to its mouse, dose, and timepoint and forward to its storage position.
 
 Check Scripps Policy 708 on acceptable AI use before any of these touch real colony data: https://scrippsresearch.sharepoint.com/sites/adminguide
+
+## Workspaces and species (started 2026-12-11)
+
+A `Lab` is a workspace: one species, its animals, and the people assigned to it. A lab account normally has one per species, and someone who works on mice but not rats simply has no membership of the rat workspace — the same separation that already keeps two labs apart.
+
+`colony_core/species.py` is the table of what differs: husbandry defaults that feed `ColonyPolicy`, which assistants have a source that can answer, and where to send a person instead. Adding a species is a row there, not a forked screen.
+
+Done: mouse and rat. Rat gets RGD gene identity and RGD/RRRC link-outs; the Lines tab disappears because MGI's recombinase report is mouse-only, and the Strain Finder says plainly that IMPC products and MGI stock numbers cover mice only rather than returning an empty list that reads as 'no line exists'. The PK assistant asks about the workspace's species and will not draft a mouse dose for rats. Each workspace paints the page in its own colour.
+
+Not done, and deliberately: **flies**. Husbandry is a different shape — stocks in vials as populations, not individuals with parents and ear tags; generations in days; no IACUC. The study, sample and storage half carries over; the colony half needs its own model. A mouse-shaped fly screen would quietly lie.
+
+Also not done: an organisation above workspaces, so one admin manages several together. Membership already assigns people per workspace; what is missing is the owning account and an admin screen for it (today that is the Django admin).

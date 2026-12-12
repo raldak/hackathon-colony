@@ -472,14 +472,20 @@ class CensusView(APIView):
 
 # ── session (for the web frontend) ──────────────────────────────────────────
 
+def _lab_state(lab, role: str) -> dict:
+    """One workspace, as the browser needs it: who you are in it, and what lives in it."""
+    return {"id": lab.pk, "name": lab.name, "role": role, "species": lab.species,
+            "species_info": lab.species_info.as_dict()}
+
+
 def _session_state(request) -> dict:
     user = request.user
     if not user.is_authenticated:
         return {"authenticated": False}
     if user.is_superuser:
-        labs = [{"id": lab.pk, "name": lab.name, "role": "admin"} for lab in Lab.objects.order_by("name")]
+        labs = [_lab_state(lab, "admin") for lab in Lab.objects.order_by("name")]
     else:
-        labs = [{"id": m.lab_id, "name": m.lab.name, "role": m.role}
+        labs = [_lab_state(m.lab, m.role)
                 for m in Membership.objects.filter(user=user).select_related("lab").order_by("lab__name")]
     return {"authenticated": True, "username": user.get_username(), "labs": labs}
 

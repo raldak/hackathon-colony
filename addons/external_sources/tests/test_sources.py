@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
-from addons.external_sources import chembl, europepmc, http, impc, mgi, pubchem, stocks
+from addons.external_sources import chembl, europepmc, http, impc, mgi, pubchem, rgd, stocks
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -201,6 +201,30 @@ class StockTests(OfflineTestCase):
         second = stocks.for_allele("MGI:3053604")
         self.assertTrue(first and second)
         self.assertEqual(http._open.call_count, 1, "the parsed index is cached, not the 14 MB file")
+
+
+class RgdTests(OfflineTestCase):
+    def test_a_rat_gene_is_identified(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        gene = rgd.lookup("Mfn2")
+        self.assertEqual(gene.rgd_id, 628843)
+        self.assertEqual(gene.symbol, "Mfn2")
+        self.assertIn("mitofusin", gene.name.lower())
+        self.assertIn("628843", gene.url)
+
+    def test_a_gene_rgd_does_not_know_says_so(self):
+        self.serve(b"{}")
+        with self.assertRaises(http.SourceError):
+            rgd.lookup("Syn-not-a-gene")
+
+    def test_an_unreadable_reply_is_a_clear_error(self):
+        with self.assertRaises(http.SourceError):
+            rgd.parse_gene(b"<html>down</html>", "Mfn2")
+
+    def test_the_rat_species_key_is_sent(self):
+        self.serve((FIXTURES / "rgd_mfn2.json").read_bytes())
+        rgd.lookup("Mfn2")
+        self.assertTrue(http._open.call_args[0][0].endswith("/Mfn2/3"))
 
 
 class HttpTests(OfflineTestCase):

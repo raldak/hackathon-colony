@@ -9,12 +9,17 @@ import { SessionProvider } from '../session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import LineExplorer from './LineExplorer'
 
+const mouse = {
+  key: 'mouse', name: 'Mouse', plural: 'mice', latin: 'Mus musculus', colour: '#2f6f4e',
+  line_explorer: true, repositories: true, gene_source: 'MGI',
+}
+
 const session = {
   authenticated: true,
   username: 'demo',
   // Two labs: exactly the case that breaks a page which leaves the lab out.
-  labs: [{ id: 7, name: 'Synthetic lab', role: 'member' },
-         { id: 8, name: 'Another synthetic lab', role: 'member' }],
+  labs: [{ id: 7, name: 'Synthetic lab', role: 'member', species: 'mouse', species_info: mouse },
+         { id: 8, name: 'Another synthetic lab', role: 'member', species: 'mouse', species_info: mouse }],
 }
 
 const answer = {

@@ -6,10 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import DraftGroups from './DraftGroups'
 import type { DoseDraft } from '../../api'
 
+const mouse = {
+  key: 'mouse', name: 'Mouse', plural: 'mice', latin: 'Mus musculus', colour: '#2f6f4e',
+  line_explorer: true, repositories: true, gene_source: 'MGI',
+}
+
 const session = {
   authenticated: true,
   username: 'demo',
-  labs: [{ id: 7, name: 'Synthetic lab', role: 'member' }],
+  labs: [{ id: 7, name: 'Synthetic lab', role: 'member', species: 'mouse', species_info: mouse }],
 }
 
 const studies = {

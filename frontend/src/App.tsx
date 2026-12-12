@@ -52,6 +52,7 @@ export default function App() {
 
 function Header() {
   const { session, lab, setLabId, logout } = useSession()
+  const species = lab?.species_info
   const labs = session?.authenticated ? session.labs : []
   return (
     <header className="topbar">
@@ -62,7 +63,7 @@ function Header() {
         <NavLink to="/imports">Import</NavLink>
         <NavLink to="/studies">Studies</NavLink>
         <NavLink to="/samples">Samples</NavLink>
-        <NavLink to="/lines">Lines</NavLink>
+        {species?.line_explorer && <NavLink to="/lines">Lines</NavLink>}
         <NavLink to="/strains">Strains</NavLink>
         <NavLink to="/pk">PK</NavLink>
         <NavLink to="/help">Help</NavLink>
@@ -73,11 +74,15 @@ function Header() {
           <label>
             <span className="visually-hidden">Lab</span>
             <select value={lab?.id} onChange={(event) => setLabId(Number(event.target.value))}>
-              {labs.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+              {labs.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name} · {option.species_info.plural}
+                </option>
+              ))}
             </select>
           </label>
         ) : (
-          <span className="muted">{lab?.name}</span>
+          <span className="muted">{lab?.name}{species ? ` · ${species.plural}` : ''}</span>
         )}
         <button type="button" className="secondary" onClick={logout}>Sign out</button>
       </div>

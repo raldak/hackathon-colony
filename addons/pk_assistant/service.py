@@ -25,6 +25,7 @@ from django.core.cache import cache
 
 from addons.assistant_core import citations
 from addons.assistant_core.loop import run
+from colony_core import species as species_table
 
 from . import prompt
 from .tools import TOOLS
@@ -43,7 +44,7 @@ VOLUME_GUIDANCE_ML_PER_KG = {
     "oral gavage": 10.0,
     "intravenous": 5.0,
 }
-MOUSE = re.compile(r"\bmouse|mice|murine\b", re.IGNORECASE)
+SPECIES_WORDS = {"mouse": r"mouse|mice|murine", "rat": r"\brats?\b|murine rat"}
 
 
 class QuestionRejected(Exception):
@@ -59,28 +60,32 @@ def clean_compound(raw: str) -> str:
     return name
 
 
-def _cache_key(compound: str, model: str) -> str:
-    digest = hashlib.sha256(f"{model}\n{compound.lower()}".encode()).hexdigest()
-    return f"pk-assistant:v1:{digest}"
+def _cache_key(compound: str, model: str, species_key: str) -> str:
+    digest = hashlib.sha256(f"{model}\n{species_key}\n{compound.lower()}".encode()).hexdigest()
+    return f"pk-assistant:v2:{digest}"
 
 
-def explore(raw_compound: str, *, use_cache: bool = True) -> dict:
-    """What the literature says about one compound. Raises QuestionRejected or AssistantError."""
+def explore(raw_compound: str, *, species=None, use_cache: bool = True) -> dict:
+    """What the literature says about one compound in this workspace's species."""
+    species = species or species_table.DEFAULT
     compound = clean_compound(raw_compound)
-    key = _cache_key(compound, settings.COLONY_ASSISTANT_MODEL)
+    key = _cache_key(compound, settings.COLONY_ASSISTANT_MODEL, species.key)
     if use_cache:
         hit = cache.get(key)
         if hit is not None:
             return {**hit, "cached": True}
-    question = (f"What has been published about {compound} in mice: how it is dosed (dose, route, "
-                f"vehicle, schedule), its pharmacokinetics, and its tolerability?")
-    result = run(system=prompt.SYSTEM, question=question, tools=TOOLS,
+    question = (f"What has been published about {compound} in {species.plural} "
+                f"({species.latin}): how it is dosed (dose, route, vehicle, schedule), its "
+                f"pharmacokinetics, and its tolerability?")
+    result = run(system=prompt.SYSTEM.format(plural=species.plural, name=species.name.lower()),
+                 question=question, tools=TOOLS,
                  answer_schema=prompt.ANSWER_SCHEMA, answer_description=prompt.ANSWER_DESCRIPTION)
     answer, problems = citations.validate(result.answer, set(result.records), prompt.CLAIM_LISTS)
     if problems:
         log.warning("pk assistant: %d citation problem(s) for %r", len(problems), compound[:80])
     payload = {
         "compound": compound,
+        "species": species.as_dict(),
         "answer": answer,
         "flagged_citations": problems,
         "sources": {
@@ -103,10 +108,11 @@ def explore(raw_compound: str, *, use_cache: bool = True) -> dict:
 _NUMBER = re.compile(r"(\d+(?:\.\d+)?)\s*(mg/kg|mg\s*kg-?1|µg/kg|ug/kg|g/kg)", re.IGNORECASE)
 
 
-def _mouse_doses(answer: dict) -> list[dict]:
-    """Published mouse doses, most-cited route first. Other species are not carried across."""
+def _species_doses(answer: dict, species_key: str) -> list[dict]:
+    """Published doses in this species only. A rat dose is not a mouse dose."""
+    pattern = re.compile(SPECIES_WORDS.get(species_key, re.escape(species_key)), re.IGNORECASE)
     return [d for d in (answer.get("doses") or [])
-            if MOUSE.search(str(d.get("species", ""))) and d.get("supported")]
+            if pattern.search(str(d.get("species", ""))) and d.get("supported")]
 
 
 def _amount(statement: str) -> tuple[float | None, str]:
@@ -147,7 +153,7 @@ def _route_code(route: str) -> str:
     return next((code for word, code in ROUTE_CODES if word in text), "none")
 
 
-def draft_groups(answer: dict, *, levels: int = 2) -> dict:
+def draft_groups(answer: dict, *, levels: int = 2, species_key: str = "mouse") -> dict:
     """
     Propose a vehicle control plus up to `levels` dose groups from the published mouse doses.
 
@@ -159,7 +165,7 @@ def draft_groups(answer: dict, *, levels: int = 2) -> dict:
     checks a person still has to make. An empty draft is a normal outcome: if the literature in
     this answer has no cited mouse dose, there is nothing honest to propose.
     """
-    doses = _mouse_doses(answer)
+    doses = _species_doses(answer, species_key)
     compound = answer.get("compound") or "compound"
     draft: dict = {"compound": compound, "route": "", "route_code": "none", "groups": [], "basis": [], "warnings": [],
                    "set_aside": [],
@@ -170,8 +176,8 @@ def draft_groups(answer: dict, *, levels: int = 2) -> dict:
                    ]}
     if not doses:
         draft["warnings"].append(
-            "No cited mouse dose was found in this answer, so there is nothing to draft. Read the "
-            "papers and enter the groups yourself.")
+            f"No cited {species_key} dose was found in this answer, so there is nothing to draft. "
+            "Read the papers and enter the groups yourself.")
         return draft
 
     scored = []
@@ -181,8 +187,8 @@ def draft_groups(answer: dict, *, levels: int = 2) -> dict:
             scored.append((amount, units, entry))
     if not scored:
         draft["warnings"].append(
-            "Mouse doses were found but none stated a mg/kg amount this app could read. Read them "
-            "and enter the groups yourself.")
+            f"Doses in {species_key}s were found but none stated a mg/kg amount this app could "
+            "read. Read them and enter the groups yourself.")
         return draft
 
     by_route: dict[str, list] = {}
@@ -239,7 +245,7 @@ def draft_groups(answer: dict, *, levels: int = 2) -> dict:
     limit = next((v for key, v in VOLUME_GUIDANCE_ML_PER_KG.items() if key in route.lower()), None)
     if limit:
         draft["confirm_before_use"].append(
-            f"Commonly published volume limit for {route} in mice is about {limit:g} mL/kg; your "
+            f"Commonly published volume limit for {route} in {species_key}s is about {limit:g} mL/kg; your "
             "protocol may be stricter. Work out the concentration you need from that, not from the dose alone.")
     for _, _, entry in chosen:
         if entry.get("tolerability"):

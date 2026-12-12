@@ -26,6 +26,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from colony_core import genetics
+from colony_core import species as species_table
 from colony_core.policy import ColonyPolicy
 
 USER = settings.AUTH_USER_MODEL
@@ -42,8 +43,19 @@ class Stamped(models.Model):
 # ── tenancy ─────────────────────────────────────────────────────────────────
 
 class Lab(Stamped):
+    """A workspace: one species, its animals, and the people assigned to it.
+
+    A lab account normally has one per species — mice in one, rats in another — so that someone
+    who works on mice but not rats simply has a Membership of the mouse workspace and sees nothing
+    of the other. The separation is the same one that already keeps two labs apart.
+    """
+
     name = models.CharField(max_length=120, unique=True)
-    id_prefix = models.CharField(max_length=8, default="M", help_text="Prefix for generated mouse IDs")
+    species = models.CharField(max_length=12, choices=species_table.CHOICES,
+                               default=species_table.DEFAULT.key,
+                               help_text="What lives in this workspace. Changes the husbandry "
+                                         "defaults and which research sources can answer.")
+    id_prefix = models.CharField(max_length=8, default="M", help_text="Prefix for generated animal IDs")
     config = models.JSONField(default=dict, blank=True,
                               help_text='Lab settings, e.g. {"policy": {"wean_age_days": 21}}')
 
@@ -51,8 +63,15 @@ class Lab(Stamped):
         return self.name
 
     @property
+    def species_info(self) -> species_table.Species:
+        return species_table.get(self.species)
+
+    @property
     def policy(self) -> ColonyPolicy:
-        return ColonyPolicy.from_overrides(self.config.get("policy"))
+        """Species defaults first, then this lab's own overrides on top."""
+        defaults = dict(self.species_info.policy)
+        defaults.update(self.config.get("policy") or {})
+        return ColonyPolicy.from_overrides(defaults)
 
     def clean(self):
         try:

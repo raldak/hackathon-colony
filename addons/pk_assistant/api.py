@@ -37,16 +37,18 @@ class PkAssistantView(APIView):
     throttle_scope = "assistant"
 
     def post(self, request):
-        resolve_lab(request, "viewer")           # must belong to a lab; reading is enough
+        lab = resolve_lab(request, "viewer")     # must belong to a lab; reading is enough
         form = CompoundIn(data=request.data)
         form.is_valid(raise_exception=True)
         try:
             payload = explore(form.validated_data["compound"],
+                              species=lab.species_info,
                               use_cache=not form.validated_data["refresh"])
         except QuestionRejected as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except AssistantError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
         answer = {**payload["answer"], "compound": payload["answer"].get("compound") or payload["compound"]}
-        payload["draft"] = draft_groups(answer, levels=form.validated_data["levels"])
+        payload["draft"] = draft_groups(answer, levels=form.validated_data["levels"],
+                                        species_key=lab.species_info.key)
         return Response(payload)

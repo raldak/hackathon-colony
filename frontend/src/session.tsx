@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, type Lab, type Session } from './api'
 
 type SessionContextValue = {
@@ -25,6 +25,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [labId, setLabId] = useState<number | null>(null)
   const labs = session?.authenticated ? session.labs : []
   const lab = labs.find((candidate) => candidate.id === labId) ?? labs[0]
+
+  // Paint the page in the workspace's colour. Two workspaces that look identical are how you
+  // dose the wrong colony's animals.
+  useEffect(() => {
+    const colour = lab?.species_info?.colour
+    const root = document.documentElement
+    if (colour) root.style.setProperty('--accent', colour)
+    else root.style.removeProperty('--accent')
+    root.dataset.species = lab?.species ?? ''
+  }, [lab?.species_info?.colour, lab?.species])
 
   const logout = useMutation({
     mutationFn: () => api('/api/session/logout/', { method: 'POST' }),

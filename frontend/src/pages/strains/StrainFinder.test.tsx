@@ -6,15 +6,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import StrainFinder from './StrainFinder'
 import type { StrainSearch } from '../../api'
 
+const mouse = {
+  key: 'mouse', name: 'Mouse', plural: 'mice', latin: 'Mus musculus', colour: '#2f6f4e',
+  line_explorer: true, repositories: true, gene_source: 'MGI',
+}
+
 const session = {
   authenticated: true,
   username: 'demo',
-  labs: [{ id: 7, name: 'Synthetic lab', role: 'member' }],
+  labs: [{ id: 7, name: 'Synthetic lab', role: 'member', species: 'mouse', species_info: mouse }],
 }
 
 const result: StrainSearch = {
   query: 'Mfn2',
   gene_symbol: 'Mfn2',
+  species: mouse,
+  gene: null,
+  not_covered: [],
   repositories: [
     { kind: 'mouse', kind_label: 'live mice or frozen embryos', allele_name: 'tm1a(SYN)Syn',
       allele_description: 'KO first allele', marker_symbol: 'Mfn2', mgi_id: 'MGI:0000001',

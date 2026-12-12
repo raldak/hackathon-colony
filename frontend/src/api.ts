@@ -1,7 +1,24 @@
 // Thin client for the Django REST API. All biology and validation live on the
 // server; this file only sends requests and turns errors into readable text.
 
-export type Lab = { id: number; name: string; role: 'viewer' | 'member' | 'manager' | 'admin' }
+export type SpeciesInfo = {
+  key: string
+  name: string
+  plural: string
+  latin: string
+  colour: string
+  line_explorer: boolean
+  repositories: boolean
+  gene_source: string
+}
+
+export type Lab = {
+  id: number
+  name: string
+  role: 'viewer' | 'member' | 'manager' | 'admin'
+  species: string
+  species_info: SpeciesInfo
+}
 export type Session = { authenticated: false } | { authenticated: true; username: string; labs: Lab[] }
 
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] }
@@ -404,9 +421,14 @@ export type Stock = {
   url: string
 }
 
+export type RatGene = { rgd_id: number; symbol: string; name: string; description: string; url: string }
+
 export type StrainSearch = {
   query: string
   gene_symbol: string
+  species: SpeciesInfo
+  gene: RatGene | null
+  not_covered: string[]
   repositories: RepositoryProduct[]
   stocks: Stock[]
   drivers: LineAllele[]

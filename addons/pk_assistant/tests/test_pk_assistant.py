@@ -9,6 +9,7 @@ dose must not become a mouse dose, and nothing may be written to the colony.
 from __future__ import annotations
 
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -20,6 +21,7 @@ from addons.external_sources import europepmc, pubchem
 from addons.line_explorer.tests.fake_model import Block, FakeClient, Reply, answer, tool_use
 from addons.pk_assistant import service
 from colony.models import Lab, Membership, Mouse, Strain
+from colony_core import species as species_table
 
 FIXTURES = Path(__file__).resolve().parents[2] / "external_sources" / "tests" / "fixtures"
 CID = "CID:4091"
@@ -238,3 +240,45 @@ class RouteCodeTests(PkTestCase):
             self.assertLessEqual(len(group["schedule"]), 120)
             self.assertLessEqual(len(group["vehicle"]), 120)
         self.assertEqual(draft["groups"][1]["route_code"], "ip")
+
+
+class SpeciesTests(PkTestCase):
+    """A rat workspace asks about rats, and drafts from rat doses only."""
+
+    def rat_answer(self):
+        return {"compound": "metformin", "pk": [], "cautions": [],
+                "doses": [{**self.dose(species="rat", statement="100 mg/kg",
+                                       route="oral gavage"), "supported": True},
+                          {**self.dose(species="mouse", statement="10 mg/kg",
+                                       route="oral gavage"), "supported": True}]}
+
+    def test_a_rat_workspace_drafts_from_the_rat_dose(self):
+        draft = service.draft_groups(self.rat_answer(), species_key="rat")
+        doses = [g["dose"] for g in draft["groups"] if not g["is_control"]]
+        self.assertEqual(doses, [100.0], "the mouse dose must not be carried across")
+
+    def test_a_mouse_workspace_drafts_from_the_mouse_dose(self):
+        draft = service.draft_groups(self.rat_answer(), species_key="mouse")
+        doses = [g["dose"] for g in draft["groups"] if not g["is_control"]]
+        self.assertEqual(doses, [10.0])
+
+    def test_the_question_names_the_species(self):
+        _, client = self.run_model(self.reply())
+        self.assertIn("mice", client.sent_text())
+
+    def test_a_rat_workspace_asks_about_rats(self):
+        client = FakeClient(self.reply())
+        with mock.patch("addons.assistant_core.loop.bedrock.client", return_value=client):
+            service.explore("metformin", species=species_table.RAT, use_cache=False)
+        sent = client.sent_text()
+        self.assertIn("rats", sent)
+        self.assertIn("Rattus norvegicus", sent)
+
+    def test_the_cache_does_not_hand_a_rat_answer_to_a_mouse_workspace(self):
+        client = FakeClient(self.reply())
+        with mock.patch("addons.assistant_core.loop.bedrock.client", return_value=client):
+            service.explore("metformin", species=species_table.RAT)
+        second = FakeClient(self.reply())
+        with mock.patch("addons.assistant_core.loop.bedrock.client", return_value=second):
+            payload = service.explore("metformin", species=species_table.MOUSE)
+        self.assertFalse(payload["cached"], "species is part of the cache key")
