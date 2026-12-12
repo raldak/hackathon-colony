@@ -396,10 +396,19 @@ export type ColonyMatch = {
   loci: { id: number; symbol: string; label: string }[]
 }
 
+export type Stock = {
+  repository: string
+  repository_name: string
+  stock_id: string
+  full_id: string
+  url: string
+}
+
 export type StrainSearch = {
   query: string
   gene_symbol: string
   repositories: RepositoryProduct[]
+  stocks: Stock[]
   drivers: LineAllele[]
   in_colony: ColonyMatch
   elsewhere: { name: string; what: string; url: string }[]

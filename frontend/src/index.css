@@ -444,3 +444,8 @@ button.link { background: none; border: none; padding: 0; min-height: 0; color: 
 .public-foot { border-top: 1px solid var(--line); padding: 1.5rem 1.25rem 2.5rem;
   max-width: 56rem; margin: 0 auto; color: var(--muted); font-size: 0.9rem; }
 .public-foot p { margin: 0 0 0.4rem; }
+.stock-ids { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+a.stock { background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  padding: 0.1rem 0.45rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem; text-decoration: none; color: var(--accent); }
+a.stock:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }

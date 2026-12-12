@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   api, ApiError, withParams,
-  type Page, type RepositoryProduct, type StrainSearch, type WishListEntry,
+  type Page, type RepositoryProduct, type StrainSearch, type Stock, type WishListEntry,
 } from '../../api'
 import { useSession } from '../../session'
 import WishList from './WishList'
@@ -107,6 +107,43 @@ export default function StrainFinder() {
   )
 }
 
+function Stocks({ stocks, query }: { stocks: Stock[]; query: string }) {
+  if (stocks.length === 0) {
+    return (
+      <p className="muted">
+        No stock number for “{query}” in MGI's report. That report only covers alleles annotated to
+        a disease model, so this means <em>not in that report</em> — not that no repository holds
+        it. Check IMSR below.
+      </p>
+    )
+  }
+  const byRepository = new Map<string, Stock[]>()
+  for (const stock of stocks) {
+    byRepository.set(stock.repository_name, [...(byRepository.get(stock.repository_name) ?? []), stock])
+  }
+  return (
+    <>
+      <ul className="plain">
+        {[...byRepository].map(([name, held]) => (
+          <li key={name}>
+            <strong>{name}</strong>
+            <div className="stock-ids">
+              {held.map((stock) => (
+                <a key={stock.full_id} className="stock" href={stock.url}
+                   target="_blank" rel="noreferrer">{stock.full_id}</a>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">
+        Stock numbers come from MGI's published report (CC BY 4.0), which sources them from IMSR.
+        Check availability and price with the repository itself.
+      </p>
+    </>
+  )
+}
+
 function Results({ result, saved, canWrite, onSave }: {
   result: StrainSearch
   saved: Set<string>
@@ -142,6 +179,9 @@ function Results({ result, saved, canWrite, onSave }: {
           ))}
         </ul>
       )}
+
+      <h2>Stock numbers</h2>
+      <Stocks stocks={result.stocks} query={result.query} />
 
       <h2>Where you could get it</h2>
       {result.repositories.length === 0 ? (

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from addons.assistant_core.loop import Tool, ToolOutput
-from addons.external_sources import europepmc, mgi
+from addons.external_sources import europepmc, mgi, stocks
 from addons.external_sources.http import SourceError
 
 MAX_TOOL_QUERY = 200
@@ -20,13 +20,28 @@ def _query(args: dict) -> str:
 
 def _mgi(args: dict) -> ToolOutput:
     alleles = mgi.search_recombinase(_query(args), limit=10)
+    held = _stock_numbers(alleles)
     content = [{"mgi_id": a.mgi_id, "symbol": a.symbol, "name": a.name, "driver": a.driver,
                 "activity_detected_in": a.detected_in, "activity_absent_in": a.absent_in,
-                "imsr_repository_lines": a.imsr_strains[:8]} for a in alleles]
+                "imsr_repository_lines": a.imsr_strains[:8],
+                "repository_stock_numbers": [s["full_id"] for s in held.get(a.mgi_id, [])]}
+               for a in alleles]
     if not content:
         content = {"result": "no recombinase alleles in MGI match this query"}
     return ToolOutput(content=content,
-                      records={a.mgi_id: {"kind": "mgi", **a.as_dict()} for a in alleles})
+                      records={a.mgi_id: {"kind": "mgi", "stocks": held.get(a.mgi_id, []),
+                                          **a.as_dict()} for a in alleles})
+
+
+def _stock_numbers(alleles) -> dict[str, list[dict]]:
+    """Stock numbers per allele, when MGI's report has them. A failure here loses the numbers,
+    never the answer: the line's activity is the question, the stock number is a convenience."""
+    try:
+        index = stocks._index()
+    except SourceError:
+        return {}
+    return {a.mgi_id: [s.as_dict() for s in stocks.for_allele(a.mgi_id, index=index)]
+            for a in alleles}
 
 
 def _papers(args: dict) -> ToolOutput:

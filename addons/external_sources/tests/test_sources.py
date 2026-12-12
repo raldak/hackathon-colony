@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
-from addons.external_sources import chembl, europepmc, http, impc, mgi, pubchem
+from addons.external_sources import chembl, europepmc, http, impc, mgi, pubchem, stocks
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -155,6 +155,52 @@ class ChemblTests(OfflineTestCase):
     def test_an_unreadable_reply_is_a_clear_error(self):
         with self.assertRaises(http.SourceError):
             chembl.parse_search(b"<html>down for maintenance</html>")
+
+
+class StockTests(OfflineTestCase):
+    def setUp(self):
+        super().setUp()
+        self.index = stocks.parse_report((FIXTURES / "mgi_disease_model_sample.rpt").read_text())
+
+    def test_an_allele_gives_a_jax_stock_number_and_a_link_to_it(self):
+        held = stocks.for_allele("MGI:1934259", index=self.index)
+        self.assertTrue(held)
+        jax = next(s for s in held if s.repository == "JAX")
+        self.assertEqual(jax.full_id, "JAX:002784")
+        self.assertEqual(jax.stock_id, "002784")
+        self.assertEqual(jax.repository_name, "The Jackson Laboratory")
+        self.assertEqual(jax.url, "https://www.jax.org/strain/002784")
+
+    def test_a_gene_gives_the_stocks_holding_any_of_its_alleles(self):
+        held = stocks.for_gene("Dhh", index=self.index)
+        self.assertTrue(held, "the gene column is read as well as the allele column")
+        self.assertTrue(all(s.full_id for s in held))
+
+    def test_the_gene_lookup_ignores_capitalisation(self):
+        self.assertEqual(stocks.for_gene("dhh", index=self.index),
+                         stocks.for_gene("Dhh", index=self.index))
+
+    def test_a_repository_we_have_no_verified_link_for_goes_to_imsr(self):
+        """Better an IMSR search that works than a URL shape nobody checked."""
+        stock = stocks._stock("RBRC02428")
+        self.assertEqual(stock.full_id, "RBRC02428")
+        self.assertIn("findmice.org", stock.url)
+        self.assertIn("RBRC02428", stock.url)
+
+    def test_an_allele_not_in_the_report_is_an_empty_answer_not_an_error(self):
+        self.assertEqual(stocks.for_allele("MGI:9999999", index=self.index), [])
+        self.assertEqual(stocks.for_gene("Syn-not-a-gene", index=self.index), [])
+
+    def test_a_report_in_an_unexpected_shape_is_a_clear_error(self):
+        with self.assertRaises(http.SourceError):
+            stocks.parse_report("# only comments\n")
+
+    def test_the_big_report_is_downloaded_once_a_day_not_once_a_question(self):
+        self.serve((FIXTURES / "mgi_disease_model_sample.rpt").read_bytes())
+        first = stocks.for_allele("MGI:1934259")
+        second = stocks.for_allele("MGI:3053604")
+        self.assertTrue(first and second)
+        self.assertEqual(http._open.call_count, 1, "the parsed index is cached, not the 14 MB file")
 
 
 class HttpTests(OfflineTestCase):

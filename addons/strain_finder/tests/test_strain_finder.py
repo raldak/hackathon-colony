@@ -13,7 +13,7 @@ from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from addons.external_sources import http, impc
+from addons.external_sources import http, impc, stocks
 from addons.strain_finder import service
 from addons.strain_finder.models import WishListEntry
 from colony.models import Lab, Locus, Membership, Mouse, Strain
@@ -31,6 +31,12 @@ class FinderTestCase(TestCase):
         patch = mock.patch.object(http, "_open", side_effect=AssertionError("tests must not call live sites"))
         patch.start()
         self.addCleanup(patch.stop)
+        # The stock-number index comes from a 14 MB report; serve the recorded sample instead of
+        # queueing it behind every other response.
+        index = stocks.parse_report((FIXTURES / "mgi_disease_model_sample.rpt").read_text())
+        index_patch = mock.patch.object(stocks, "_index", return_value=index)
+        index_patch.start()
+        self.addCleanup(index_patch.stop)
 
     def serve(self, *responses):
         http._open.side_effect = list(responses)
@@ -58,6 +64,21 @@ class SearchTests(FinderTestCase):
         found = service.find(self.lab, "Vil1-cre")
         self.assertEqual(found["gene_symbol"], "Vil1")
         self.assertIn("Vil1", http._open.call_args_list[0][0][0])
+
+    def test_a_gene_comes_back_with_repository_stock_numbers(self):
+        """JAX:002784, not just 'a JAX line exists' — sourced from MGI, never from JAX's site."""
+        self.serve(b'{"response": {"docs": []}}')
+        found = service.find(self.lab, "Dhh")
+        jax = [s for s in found["stocks"] if s["repository"] == "JAX"]
+        self.assertTrue(jax, "the report holds a JAX stock for this gene")
+        self.assertEqual(jax[0]["full_id"], "JAX:002784")
+        self.assertEqual(jax[0]["url"], "https://www.jax.org/strain/002784")
+
+    def test_a_gene_with_no_stock_in_the_report_is_not_an_error(self):
+        self.serve(b'{"response": {"docs": []}}')
+        found = service.find(self.lab, "Syn-not-a-gene")
+        self.assertEqual(found["stocks"], [])
+        self.assertEqual(found["problems"], [])
 
     def test_a_source_being_down_keeps_the_rest_of_the_answer(self):
         self.serve(b"<html>maintenance</html>")

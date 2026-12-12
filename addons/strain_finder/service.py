@@ -1,12 +1,15 @@
 """
 Find a line: who sells it, whether this lab already has it, and where to look next.
 
-Three answers, kept apart on purpose:
+Four answers, kept apart on purpose:
 
   * `repositories` — IMPC products, each with the repository that distributes it and a link to
     order. Empty means IMPC never made this line, not that no one has it.
   * `in_colony` — strains and loci already in *this lab's* records whose names mention the query.
     This is the cheap answer nobody checks: the line is often already down the corridor.
+  * `stocks` — repository stock numbers (JAX:005287 and the like) for the gene, from MGI's
+    published report. JAX itself is never read: its site terms restrict reuse and it publishes no
+    API, so the licensed route to the same number is MGI's own CC BY 4.0 report (SOURCES.md).
   * `elsewhere` — searches a person should open themselves. IMSR has no API and its terms don't
     address automated access (SOURCES.md), so this app links out and never queries it.
 
@@ -20,7 +23,7 @@ from urllib.parse import quote
 
 from django.db.models import Q
 
-from addons.external_sources import impc, mgi
+from addons.external_sources import impc, mgi, stocks
 from addons.external_sources.http import SourceError
 from colony.models import Locus, Strain
 
@@ -80,7 +83,7 @@ def find(lab, raw_query: str) -> dict:
     symbol = _gene_symbol(query)
     result = {
         "query": query, "gene_symbol": symbol,
-        "repositories": [], "drivers": [], "in_colony": in_colony(lab, query),
+        "repositories": [], "stocks": [], "drivers": [], "in_colony": in_colony(lab, query),
         "elsewhere": elsewhere(query, symbol), "problems": [],
     }
     try:
@@ -88,6 +91,10 @@ def find(lab, raw_query: str) -> dict:
         result["repositories"] = [p.as_dict() for p in found.products]
     except SourceError as error:
         result["problems"].append(f"IMPC: {error}")
+    try:
+        result["stocks"] = [s.as_dict() for s in stocks.for_gene(symbol)]
+    except SourceError as error:
+        result["problems"].append(f"MGI stock numbers: {error}")
     if CRE_HINT.search(query):
         try:
             result["drivers"] = [a.as_dict() for a in mgi.search_recombinase(query)[:10]]

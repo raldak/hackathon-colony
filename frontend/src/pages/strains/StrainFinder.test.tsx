@@ -21,6 +21,10 @@ const result: StrainSearch = {
       repository: 'SYNREPO', order_url: 'https://example.invalid/order', production_centre: 'SYN',
       background: 'C57BL/6NTac', status: 'Genotype Confirmed', name: 'SYN-1' },
   ],
+  stocks: [
+    { repository: 'JAX', repository_name: 'The Jackson Laboratory', stock_id: '002784',
+      full_id: 'JAX:002784', url: 'https://www.jax.org/strain/002784' },
+  ],
   drivers: [],
   in_colony: {
     strains: [{ id: 1, name: 'B6.Syn-Mfn2/Syn', common_name: 'Synthetic floxed',
@@ -71,6 +75,8 @@ describe('StrainFinder', () => {
     await waitFor(() => expect(screen.getByText('Synthetic floxed')).toBeInTheDocument())
     expect(screen.getByText('4 alive')).toBeInTheDocument()
     expect(screen.getByText('live mice or frozen embryos')).toBeInTheDocument()
+    // The stock number is the orderable fact: a repository name alone is not actionable.
+    expect(screen.getByText('JAX:002784')).toBeInTheDocument()
 
     const search = calls.find((call) => call.url.startsWith('/api/strain-finder/'))
     expect(search?.url).toContain('lab=7')
@@ -94,7 +100,7 @@ describe('StrainFinder', () => {
   })
 
   it('says plainly that an empty IMPC result is not proof the line does not exist', async () => {
-    mockFetch({ ...result, repositories: [], in_colony: { strains: [], loci: [] } })
+    mockFetch({ ...result, repositories: [], stocks: [], in_colony: { strains: [], loci: [] } })
     show(<StrainFinder />)
 
     fireEvent.change(screen.getByLabelText(/gene, allele or line/i), { target: { value: 'Mfn2' } })
@@ -104,6 +110,7 @@ describe('StrainFinder', () => {
       expect(screen.getByText(/only covers lines its own programmes made/i)).toBeInTheDocument())
     // The same honesty applies to the colony side: silence is not an answer.
     expect(screen.getByText(/not proof you don't have it/i)).toBeInTheDocument()
+    expect(screen.getByText(/not in that report/i)).toBeInTheDocument()
     // With nothing to order there is nothing to save, so no write button is offered.
     expect(screen.queryByRole('button', { name: /add to wish list/i })).not.toBeInTheDocument()
   })

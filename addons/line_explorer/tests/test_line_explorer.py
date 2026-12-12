@@ -11,7 +11,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.test import TestCase
 
-from addons.external_sources import europepmc, mgi
+from addons.external_sources import europepmc, mgi, stocks
 
 from .fake_model import FakeClient, Reply, answer, text, tool_use
 
@@ -31,7 +31,9 @@ class LineExplorerTest(TestCase):
                            side_effect=AssertionError("a test tried to reach the network"))
         no_network.start()
         self.addCleanup(no_network.stop)
-        for target, value in (("addons.external_sources.mgi._report", self.alleles),
+        self.stock_index = stocks.parse_report((FIXTURES / "mgi_disease_model_sample.rpt").read_text())
+        for target, value in (("addons.external_sources.stocks._index", self.stock_index),
+                              ("addons.external_sources.mgi._report", self.alleles),
                               ("addons.external_sources.europepmc.search", self.papers)):
             patcher = patch(target, return_value=value)
             patcher.start()
