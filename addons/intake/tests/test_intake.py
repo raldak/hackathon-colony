@@ -283,3 +283,39 @@ class SuggestionTests(IntakeTestCase):
         value, why = service.suggest_genotype(self.locus, None)
         self.assertEqual(value, "")
         self.assertIn("not one this reader knows", why)
+
+
+class CardMovesTests(CageCardTests):
+    """Applying a card moves animals. Say so before it happens, not after."""
+
+    def test_an_animal_in_another_cage_is_flagged_even_when_the_card_names_a_new_cage(self):
+        animals = {a["id"]: a for a in self.read()["proposal"]["animals"]}
+        row = animals["SYN-0001"]
+        self.assertFalse(row["include"], "nothing that moves an animal is ticked for you")
+        self.assertIn("would move it", " ".join(row["problems"]))
+        self.assertEqual(row["current_cage"], "SYN-C1")
+
+    def test_an_animal_already_in_that_cage_needs_no_warning(self):
+        card = {**CARD, "cage_barcode": "SYN-C1",
+                "animals": [{"id": "SYN-0001", "sex": "F", "read_from": "SYN-0001 F",
+                             "confidence": "high"}]}
+        row = self.read(card)["proposal"]["animals"][0]
+        self.assertEqual(row["problems"], [])
+        self.assertTrue(row["include"])
+
+
+class GelControlLaneTests(GelPhotoTests):
+    """A lane of water is a lane with no animal in it, not a lost animal."""
+
+    def test_water_is_recognised_as_a_control(self):
+        rows = {r["lane"]: r for r in
+                self.read(lane_labels=json.dumps({"2": "water", "3": "NTC"}))["proposal"]["rows"]}
+        self.assertEqual(rows[2]["role"], "negative_control")
+        self.assertEqual(rows[2]["problems"], [])
+        self.assertEqual(rows[3]["role"], "negative_control")
+
+    def test_a_real_animal_id_is_still_looked_up(self):
+        rows = {r["lane"]: r for r in
+                self.read(lane_labels=json.dumps({"2": "SYN-0001"}))["proposal"]["rows"]}
+        self.assertEqual(rows[2]["role"], "sample")
+        self.assertEqual(rows[2]["mouse"], self.one.pk)

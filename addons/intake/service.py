@@ -86,6 +86,23 @@ def suggest_genotype(locus: Locus, meaning: str | None) -> tuple[str, str]:
     return template.format(mut=mutant[0], wt=wild[0]), why
 
 
+# What people actually type in a loading order for a lane that holds no animal.
+NEGATIVE_CONTROLS = {"water", "h2o", "ntc", "blank", "empty", "none", "negative", "neg",
+                     "no template", "negative control", "neg control", "-", "wt control", "nc"}
+POSITIVE_CONTROLS = {"positive", "pos", "positive control", "pos control", "+", "pc",
+                     "ladder", "marker", "mw", "100 bp", "1 kb"}
+
+
+def _is_control(label: str) -> str | None:
+    """"water" or "+ control" names a control lane, not an animal the colony has lost."""
+    cleaned = label.strip().lower().strip("+-").strip()
+    if cleaned in NEGATIVE_CONTROLS or label.strip().lower() in NEGATIVE_CONTROLS:
+        return "negative"
+    if cleaned in POSITIVE_CONTROLS or label.strip().lower() in POSITIVE_CONTROLS:
+        return "positive"
+    return None
+
+
 def _parse_date(text: str) -> str:
     for shape in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%d-%b-%Y", "%Y/%m/%d", "%m/%d/%y"):
         try:
@@ -218,18 +235,24 @@ def read_gel_photo(lab, data: bytes, *, filename: str, locus_id=None, lane_label
     for lane in seen.get("lanes", []):
         number = lane.get("lane")
         label = labels.get(number) or lane.get("label") or ""
+        role = lane.get("role", "unclear")
+        if label and _is_control(label):
+            # People write "water", "NTC" or "+ control" in the loading order. That is a lane with
+            # no animal in it, not a lane whose animal could not be found.
+            role = "negative_control" if _is_control(label) == "negative" else "positive_control"
+            label = ""
         animal = find_animal(lab, label) if label else None
         problems = []
-        if lane.get("role") == "sample" and not label:
+        if role == "sample" and not label:
             problems.append("No animal named for this lane. Say which sample it is, or leave it out.")
-        elif label and animal is None and lane.get("role") == "sample":
+        elif label and animal is None and role == "sample":
             problems.append(f"No animal in {lab.name} is called {label!r}.")
         if lane.get("confidence") == "low":
             problems.append(f"This lane was hard to read: {lane.get('problem') or 'low confidence'}.")
 
         rows.append({
             "lane": number,
-            "role": lane.get("role", "unclear"),
+            "role": role,
             "label": label,
             "bands": lane.get("bands", []),
             "confidence": lane.get("confidence", "low"),
@@ -277,10 +300,12 @@ def read_cage_card(lab, data: bytes, *, filename: str, cage_barcode: str = "", a
         elif animal is None:
             problems.append(f"No animal in {lab.name} is called {label!r}. "
                             f"It may be new, or the tag may have been misread.")
-        elif cage and animal.cage_id != cage.pk:
+        elif animal.cage_id != (cage.pk if cage else None):
+            # Worth saying even when the cage on the card is new: that is exactly the case where
+            # applying moves animals out of the cages they are recorded in.
             problems.append(f"{animal.uid} is recorded in cage "
-                            f"{animal.cage.barcode if animal.cage else 'none'}, not {barcode}. "
-                            f"Applying this would move it.")
+                            f"{animal.cage.barcode if animal.cage else 'none'}, not "
+                            f"{barcode or 'this one'}. Applying this would move it.")
         if entry.get("confidence") == "low":
             problems.append("This line was hard to read. Check it against the card.")
         animals.append({
