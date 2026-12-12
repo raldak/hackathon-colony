@@ -1317,13 +1317,23 @@ p.error[role="alert"] {
   transition: background 0.12s var(--ease), border-color 0.12s var(--ease),
               color 0.12s var(--ease);
 }
-.chip-pick:hover { border-color: var(--accent); background: var(--accent-wash); }
+button.chip-pick:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+  box-shadow: var(--shadow-1);
+}
 .chip-pick.on {
   color: #fff;
   background: var(--accent);
   border-color: var(--accent);
 }
 .chip-pick.on::before { content: '✓ '; }
+button.chip-pick.on:hover:not(:disabled) {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+  color: #fff;
+}
 
 .picked-line { margin: 0; font-size: 0.85rem; }
 .histology-fields {
@@ -1433,8 +1443,13 @@ main > section:last-child { margin-bottom: 0; }
   transition: border-color .15s var(--ease), box-shadow .15s var(--ease),
               transform .15s var(--ease), background .15s var(--ease);
 }
-.preset:hover { border-color: var(--accent-line); background: var(--accent-wash);
-                box-shadow: var(--shadow-2); transform: translateY(-2px); }
+button.preset:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--accent-wash);
+  color: var(--text);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-2px);
+}
 .preset.on {
   background: var(--accent-wash);
   border-color: var(--accent);
@@ -1517,7 +1532,12 @@ main > section:last-child { margin-bottom: 0; }
   color: var(--accent-deep); background: var(--accent-wash);
   border: 1px solid var(--accent-line); border-radius: 999px; cursor: pointer;
 }
-.swap:hover { background: var(--accent-soft); }
+button.swap:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  box-shadow: none;
+}
 
 /* The cross written out the way it goes on a cage card. */
 .cross-line {
@@ -1695,3 +1715,43 @@ main > section:last-child { margin-bottom: 0; }
    the width left free so any aspect ratio fits without the header jumping when it loads. */
 .brand { display: inline-flex; align-items: center; }
 .brand-logo { height: 28px; width: auto; max-width: 180px; display: block; }
+
+/* ---------------------------------------------------------------------------
+   Buttons that are not primary buttons.
+
+   The global `button:hover:not(:disabled)` paints the primary dark green. Its specificity (0,2,1)
+   quietly beat every plain `.class:hover` (0,2,0), so a transparent "Remove" button went solid
+   dark green on hover while keeping its grey text — 1.35:1, which is text you cannot read. The
+   link-styled buttons were worse at 1.32:1, green on green.
+
+   Each of these now matches the global rule's shape so it wins on its own terms, and states its
+   own colour instead of inheriting one meant for white-on-green.
+   --------------------------------------------------------------------------- */
+
+button.quiet:hover:not(:disabled) {
+  background: var(--ink-100);
+  border-color: var(--ink-300);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+button.link:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-deep);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+  box-shadow: none;
+}
+
+/* A segmented control: the unselected segments are transparent, so a solid dark hover reads as a
+   selection that has not happened. A wash says "clickable" without claiming to be chosen. */
+.view-switch button:hover:not(:disabled):not(.on) {
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+  box-shadow: none;
+}
+.view-switch button.on:hover:not(:disabled) {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+  color: #fff;
+}
