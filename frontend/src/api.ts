@@ -162,5 +162,50 @@ export function withParams(path: string, params: Record<string, string | number 
   return qs ? `${path}?${qs}` : path
 }
 
-export const PRIORITY_LABEL: Record<Task['priority'], string> = { 1: 'Low', 2: 'Normal', 3: 'High', 4: 'Urgent' }
+// Line Explorer. Every citation in `answer` was checked against `sources` on the server;
+// `flagged_citations` lists what was removed, and a claim with supported=false has no backing.
+export type CitedClaim = { statement: string; citations: string[]; supported: boolean }
+
+export type LineAllele = {
+  mgi_id: string
+  symbol: string
+  name: string
+  driver: string
+  detected_in: string[]
+  absent_in: string[]
+  imsr_strains: string[]
+  url: string
+  imsr_url: string
+}
+
+export type LinePaper = {
+  pmid: string
+  title: string
+  authors: string
+  journal: string
+  year: string
+  cited_by: number
+  url: string
+}
+
+export type LineAnswer = {
+  question: string
+  answer: {
+    line: string
+    summary: string
+    activity: CitedClaim[]
+    caveats: CitedClaim[]
+    gaps: string[]
+    key_papers: { pmid: string; why: string }[]
+  }
+  flagged_citations: string[]
+  sources: { alleles: LineAllele[]; papers: LinePaper[] }
+  searches: { tool: string; input: Record<string, unknown>; error?: string }[]
+  model: string
+  tokens: { input: number; output: number }
+  seconds: number
+  cached: boolean
+}
+
+export const PRIORITY_LABEL: Record<Task['priority'], string> ={ 1: 'Low', 2: 'Normal', 3: 'High', 4: 'Urgent' }
 export const SEX_LABEL: Record<Mouse['sex'], string> = { M: 'Male', F: 'Female', U: 'Unknown' }

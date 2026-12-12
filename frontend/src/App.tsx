@@ -5,6 +5,7 @@ import CagePage from './pages/CagePage'
 import Dashboard from './pages/Dashboard'
 import ImportList from './pages/imports/ImportList'
 import ImportReview from './pages/imports/ImportReview'
+import LineExplorer from './pages/LineExplorer'
 import Login from './pages/Login'
 import { useSession } from './session'
 
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/cages/:barcode" element={<CagePage />} />
           <Route path="/imports" element={<ImportList />} />
           <Route path="/imports/:id" element={<ImportReview />} />
+          <Route path="/lines" element={<LineExplorer />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -39,6 +41,7 @@ function Header() {
         <NavLink to="/" end>Tasks</NavLink>
         <NavLink to="/cages">Cages</NavLink>
         <NavLink to="/imports">Import</NavLink>
+        <NavLink to="/lines">Lines</NavLink>
       </nav>
       <CageJump />
       <div className="topbar-right">

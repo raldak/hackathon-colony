@@ -22,8 +22,8 @@ Build order (each step: build, test-engineer, the matching reviewer, then a demo
 |---|---|---|
 | 1 | **Done 2026-12-11.** Frontend scaffold, login, task dashboard, cage list, cage page with record litter, wean, genotype, move, exit, close; tasks re-sync after each workflow | frontend-builder, test-engineer |
 | 1b | **Done 2026-12-11.** Spreadsheet import with review (addons/importer): value checks, color-coded rows, inline edits, founders, matings and litters from a breeding-pair sheet | data-importer, colony-domain-reviewer, security-reviewer |
-| 2 | External sources: MGI (alleles, recombinase activity), PubMed/Europe PMC, IMSR; recorded fixtures | external-data, security-reviewer |
-| 3 | Assistant core on Bedrock + Line Explorer | assistant-builder, frontend-builder, security-reviewer |
+| 2 | **Done 2026-12-11.** External sources (addons/external_sources): MGI recombinase report, PubMed/Europe PMC, IMSR link-out only; allow-listed hosts, caching, pacing, recorded fixtures, terms in SOURCES.md | external-data, security-reviewer |
+| 3 | **Done 2026-12-11.** Assistant core on Bedrock (addons/assistant_core: tool loop, citation checking) + Line Explorer (addons/line_explorer, /lines) | assistant-builder, frontend-builder, security-reviewer |
 | 4 | Strain Finder (IMSR, JAX, vendor link-outs; "already in colony" check; wish list) | external-data, assistant-builder, frontend-builder |
 | 5 | Experiments add-on models: experiment, group, assignment, dosing, timepoint, sample, storage | main session, study-design-reviewer, colony-domain-reviewer |
 | 6 | Cohort builder + experiment log screens | frontend-builder, study-design-reviewer |

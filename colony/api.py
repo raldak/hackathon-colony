@@ -2,8 +2,9 @@
 REST API (Django REST Framework).
 
 Thin on purpose: views authorize and parse input, then call colony.services.
-They never mutate colony state themselves. Add-ons can register more routes on
-`router` from their AppConfig.ready().
+They never mutate colony state themselves. Add-ons can register more routes from
+their AppConfig.ready(): viewsets on `router`, other views by appending a path()
+to `addon_urls`.
 """
 
 from __future__ import annotations
@@ -529,6 +530,11 @@ class LogoutView(APIView):
 
 
 router = DefaultRouter()
+
+# Add-ons append path() entries here from AppConfig.ready() for views the router can't carry.
+# config/urls.py includes them under /api/.
+addon_urls: list = []
+
 router.register("strains", StrainViewSet)
 router.register("loci", LocusViewSet)
 router.register("alleles", AlleleViewSet)

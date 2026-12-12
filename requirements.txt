@@ -5,3 +5,4 @@ gunicorn>=23
 whitenoise>=6.6
 openpyxl>=3.1
 defusedxml>=0.7   # openpyxl parses xlsx XML through it when installed
+anthropic[bedrock]>=1,<2   # Claude on Bedrock; stay below 2.0 while the account only has Claude 4.6 models

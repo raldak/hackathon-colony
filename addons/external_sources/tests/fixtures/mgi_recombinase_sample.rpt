@@ -1,0 +1,85 @@
+#
+# Date Generated: Tue Dec  1 16:44:19 2026
+# (server = bhmgidb07lp, database = pub)
+#
+
+# MGI Recombinase Alleles Report
+# field 1: Driver
+# field 2: Allele Symbol
+# field 3: Name
+# field 4: Detected in (Cre systems with expressed assay results)
+# field 5: Absent in (Cre systems with notexpressed assay results)
+# field 6: IMSR Strain (list of IMSR lines available (cell lines, cryo materials, and live)
+# field 7: Allele ID
+
+
+Alb	Alb<tm2(EGFP/cre/ERT2)Wtsi>	albumin; targeted mutation 2, Wellcome Trust Sanger Institute			C57BL/6NTac-Alb<tm2(EGFP/cre/ERT2)Wtsi>/Cnrm	MGI:5811675
+Alb	Tg(Alb-cre/ERT2)#Nor	transgene insertion, Alfred Nordheim	liver & biliary system			MGI:7446725
+Alb	Alb<em1(cre/ERT2)Bcgen>	albumin; endonuclease-mediated mutation 1, Biocytogen LLC				MGI:7490209
+Alb	Igs2<em12(Alb-icre)Gpt>	intergenic site 2; endonuclease-mediated mutation 12, GemPharmatech Co., Ltd				MGI:7300625
+Alb	Alb<em4(icre)Smoc>	albumin; endonuclease-mediated mutation 4, Shanghai Model Organisms Center				MGI:6690251
+Alb	Tg(Alb-cre)1Smoc	transgene insertion 1, Shanghai Model Organisms Center				MGI:7750833
+Alb	Tg(Alb1-cre)1Dlr	transgene insertion 1, Derek LeRoith	alimentary system|cardiovascular system|endocrine system|nervous system|reproductive system|head|liver & biliary system|muscle	tail|adipose tissue|respiratory system|hemolymphoid system|renal & urinary system|cavities & their linings|integumental system|mesenchyme|skeletal system|extraembryonic component|branchial arches|embryo-other|limbs|mouse-other	B6.Cg-Tg(Csf1r*-GAL4/VP16,UAS-ECFP)1Hume Gt(ROSA)26Sor<tm4(ACTB-tdTomato,-EGFP)Luo> Tg(Alb1-cre)1Dlr/JApb|B6.FVB(129)-Tg(Alb1-cre)1Dlr/J|FVB(Cg)-Tg(Alb1-cre)1Dlr/J	MGI:2176946
+Alb	Tg(Alb-cre/ERT)1Xue	transgene insertion 1, Jing-Lun Xue				MGI:3767395
+Alb	Alb<em1(dre/ERT2)Bzsh>	albumin; endonuclease-mediated mutation 1, Bin Zhou	liver & biliary system			MGI:6202045
+Alb	Alb<em1(dre/ERT2)Smoc>	albumin; endonuclease-mediated mutation 1, Shanghai Model Organisms Center				MGI:6514749
+Alb	Prkdc<em12(Alb-icre)Gpt>	protein kinase, DNA activated, catalytic polypeptide; endonuclease-mediated mutation 12, GemPharmatech				MGI:8365816
+Alb	Tg(Alb1-cre)7Gsc	transgene insertion 7, Gunther Schutz	liver & biliary system	cardiovascular system	STOCK Tg(Alb1-cre)7Gsc/Cnrm	MGI:2177602
+Alb	Alb<em8(dre)Smoc>	albumin; endonuclease-mediated mutation 8, Shanghai Model Organisms Center				MGI:8387518
+Alb	Tg(Alb1-cre)1Khk	transgene insertion 1, Klaus H Kaestner	alimentary system		B6;SJL-Tg(Alb1-cre)1Khk/Mmmh	MGI:2664969
+Alb	Speer6-ps1<Tg(Alb-cre)21Mgn>	spermatogenesis associated glutamate (E)-rich protein 6, pseudogene 1; transgene insertion 21, Mark A Magnuson	liver & biliary system	muscle|embryo-other|alimentary system|adipose tissue|mouse-other|renal & urinary system|hemolymphoid system|nervous system|tail|skeletal system|cavities & their linings|respiratory system|mesenchyme|reproductive system|endocrine system|sensory organs|limbs|cardiovascular system|integumental system|head	CrTac:NCr-Por<tm1Wolf> Foxn1<nu> Tg(Alb-cre)21Mgn|B6.Cg-Por<tm1Wolf> Tg(Alb-cre)21Mgn N7|B6N.Cg-Speer6-ps1<Tg(Alb-cre)21Mgn>/J|B6.Cg-Speer6-ps1<Tg(Alb-cre)21Mgn>/J|129S.Cg-Speer6-ps1<Tg(Alb-cre)21Mgn>/MdfJ|stock Speer6-ps1<Tg(Alb-cre)21Mgn> Soat2<tm1.1Llr>/Mmnc	MGI:2176228
+Alb	Igs2<em10(Alb-cre/ERT2)Gpt>	intergenic site 2; endonuclease-mediated mutation 10, GemPharmatech Co., Ltd				MGI:7300623
+Alb	Alb<tm1(cre/ERT2)Smoc>	albumin; targeted mutation 1, Shanghai Model Organisms Center	liver & biliary system			MGI:6430260
+Alb	Alb<tm1(cre/ERT2)Mtz>	albumin; targeted mutation 1, Daniel Metzger	liver & biliary system		B6.Cg-Slc2a9<tm1.1Thor> Alb<tm1(cre/ERT2)Mtz>/Orl|B6.129S2-Alb<tm1(cre/ERT2)Mtz>/J	MGI:3052812
+Alb	Tg(Alb1-cre)1Rck	transgene insertion 1, Jeffrey M Friedman				MGI:2176780
+Alb	Alb<tm1(cre/ERT2)Bzsh>	albumin; targeted mutation 1, Bin Zhou				MGI:6386781
+Alb	Igs2<em3(Alb-icre)Cya>	intergenic site 2; endonuclease-mediated mutation 3, Cyagen Biosciences				MGI:7657268
+Alb	Gt(ROSA)26Sor<em12(Alb-icre)Gpt>	gene trap ROSA 26, Philippe Soriano; endonuclease-mediated mutation 12, GemPharmatech Co., Ltd				MGI:7377149
+Alb	Tg(Alb-cre)1Cya	transgene insertion 1, Cyagen Biosciences				MGI:7657332
+Alb	Alb<em1(icre)Gpt>	albumin; endonuclease-mediated mutation 1, GemPharmatech Co., Ltd				MGI:7309680
+Myh6	Tg(Myh6-cre/Esr1*)1Liao	transgene insertion 1, James K Liao				MGI:3654324
+Myh6	Myh6<tm1(cre/Esr1*)Ccai>	myosin, heavy polypeptide 6, cardiac muscle, alpha; targeted mutation 1, Chen-Leng Cai				MGI:5818368
+Myh6	Myh6<em3(icre)Gpt>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 3, GemPharmatech Co., Ltd				MGI:7302677
+Myh6	Tg(Myhca-cre)1Abel	transgene insertion 1, E Dale Abel				MGI:2182091
+Myh6	Igs2<em54(Myh6-icre)Gpt>	intergenic site 2; endonuclease-mediated mutation 54, GemPharmatech Co., Ltd				MGI:7300667
+Myh6	Tg(Myh6-cre)#Cya	transgene insertion, Cyagen Biosciences				MGI:6470610
+Myh6	Tg(Myh6-cre)1Jmk	transgene insertion 1, Jeffery D Molkentin			STOCK Tg(Myh6-cre)1Jmk/J	MGI:3779100
+Myh6	Tg(Myh6-cre/ERT2/Hif1a)#Hhas	transgene insertion, Hesham A Sadek	cardiovascular system			MGI:5749963
+Myh6	Tg(Myh6-cre/ERT2)1Nju	transgene insertion 1, Model Animal Research Center for Nanjing University				MGI:8172150
+Myh6	Igs2<em13(Myh6-icre)Cya>	intergenic site 2; endonuclease-mediated mutation 13, Cyagen Biosciences				MGI:7571622
+Myh6	Myh6<em4(cre)Smoc>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 4, Shanghai Model Organisms Center				MGI:7626662
+Myh6	Igs2<em53(Myh6-cre/ERT2)Gpt>	intergenic site 2; endonuclease-mediated mutation 53, GemPharmatech Co., Ltd				MGI:7300666
+Myh6	Tg(Myh6-cre)1Xya	transgene insertion 1, Xiao Yang	muscle|cardiovascular system			MGI:3690221
+Myh6	Myh6<em3(cre/Esr1)Gpt>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 3, GemPharmatech				MGI:8365826
+Myh6	Tg(Myh6-icre/ERT2)#Wet	transgene insertion, Nina Wettschureck				MGI:5477906
+Myh6	Myh6<em3(cre/ERT2)Smoc>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 3, Shanghai Model Organisms Center				MGI:7510098
+Myh6	Tg(Myh6-RFP,-cre/ERT2)56Narl	Transgene insertion 56, National Applied Research Laboratories			C57BL/6-Tg(Myh6-RFP,-Cre/ERT2)56Narl/Narl	MGI:5898263
+Myh6	Tg(Myhca-cre)1Lrsn	transgene insertion 1, Nils-Goran Larsson				MGI:2177636
+Myh6	A1cf<Tg(Myh6-cre/Esr1*)1Jmk>	APOBEC1 complementation factor; transgene insertion 1, Jeffery D Molkentin	cardiovascular system|muscle	nervous system|hemolymphoid system|sensory organs|renal & urinary system|adipose tissue|reproductive system|liver & biliary system|alimentary system|integumental system|head	B6.Cg-Gpr37L1<tm1d(EUCOMM)Wtsi> Tg(Myh6-cre/Esr1*)1Jmk/JVccrApb|B6.Cg-Adra1a<tm1d(EUCOMM)Hmgu> Tg(Myh6-cre/Esr1*)1Jmk/JVccrApb|B6.Cg-Mtor<tm1.1Gcon> Eif4ebp1<tm1Nso> Eif4ebp2<tm1Klan> A1cf<Tg(Myh6-cre/Esr1*)1Jmk>/Cnrm|STOCK A1cf<Tg(Myh6-cre/Esr1*)1Jmk>/J|B6.FVB(129)-A1cf<Tg(Myh6-cre/Esr1*)1Jmk>/J	MGI:3050453
+Myh6	Myh6<tm1.1(cre/Esr1*)Ccai>	myosin, heavy polypeptide 6, cardiac muscle, alpha; targeted mutation 1.1, Chen-Leng Cai				MGI:5818369
+Myh6	Tg(Myh6-cre)TG9Pjay	transgene insertion TG9, Patrick Y Jay				MGI:5496902
+Myh6	Myh6<tm1(cre)Bzsh>	myosin, heavy polypeptide 6, cardiac muscle, alpha; targeted mutation 1, Bin Zhou	cardiovascular system			MGI:6388408
+Myh6	Tg(Myh6-cre/PGR*)1Mds	transgene insertion 1, Michael D Schneider	muscle|cardiovascular system			MGI:3803295
+Myh6	Myh6<em2(cre)Smoc>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 2, Shanghai Model Organisms Center	hemolymphoid system|liver & biliary system|respiratory system|cardiovascular system|renal & urinary system|muscle	alimentary system		MGI:7510097
+Myh6	Tg(Myh6-cre)2182Mds	transgene insertion 2182, Michael D Schneider	muscle|respiratory system|renal & urinary system|hemolymphoid system|cardiovascular system|reproductive system|skeletal system|alimentary system|mesenchyme	limbs|liver & biliary system|cavities & their linings	B6N.FVB(B6)-Tg(Myh6-cre)2182Mds/J|FVB-Tg(Myh6-cre)2182Mds/J|B6.FVB-Tg(Myh6-cre)2182Mds/J	MGI:2386742
+Myh6	Tg(Myh6-RFP,-cre)44Narl	Transgene insertion 44, National Applied Research Laboratories				MGI:5898256
+Myh6	Myh6<em5(cre/Esr1*)Gpt>	myosin, heavy polypeptide 6, cardiac muscle, alpha; endonuclease-mediated mutation 5, GemPharmatech				MGI:8365827
+Myh6	Tg(Myh6-cre/ERT2)12.8Ics	transgene insertion 12.8, Mouse Clinical Institute			B6N.Cg-Tg(Myh6-cre/ERT2)12.8Ics/Ics	MGI:7346218
+Myh6	Tg(Myh6-cre/PGR*)6297Mds	transgene insertion 6297, Michael D Schneider	respiratory system|muscle|cardiovascular system			MGI:5445555
+Vil1	Vil1<em1(dre)Smoc>	villin 1; endonuclease-mediated mutation 1, Shanghai Model Organisms Center				MGI:8393097
+Vil1	Tg(Vil1-flpo)1Zak	transgene insertion 1, Zachary Knight			B6J.FVB-Tg(Vil1-flpo)1Zak/J	MGI:7411356
+Vil1	Vil1<em2(cre/ERT2)Smoc>	villin 1; endonuclease-mediated mutation 2, Shanghai Model Organisms Center				MGI:7623960
+Vil1	Tg(Vil1-cre)997Gum	transgene insertion 997, Deborah L Gumucio	nervous system|reproductive system|renal & urinary system|respiratory system|cardiovascular system|endocrine system|head|alimentary system	limbs|embryo-other|tail|sensory organs|cavities & their linings|integumental system|skeletal system|liver & biliary system|extraembryonic component|hemolymphoid system|mesenchyme|adipose tissue|muscle	B6.Cg-Tg(Vil1-cre)997Gum/J|B6N.Cg-Tg(Vil1-cre)997Gum/J	MGI:2448639
+Vil1	Igs2<em70(Vil1-icre)Gpt>	intergenic site 2; endonuclease-mediated mutation 70, GemPharmatech Co., Ltd				MGI:7300683
+Vil1	Tg(Vil-cre)1Mka	transgene insertion 1, Michael Karin	alimentary system			MGI:2662274
+Vil1	Tg(Vil1-cre)DNju	transgene insertion D, Model Animal Research Center of Nanjing University				MGI:6402924
+Vil1	Tg(Vil1-RFP,-cre)3Narl	Transgene insertion 3, National Applied Research Laboratories				MGI:5898292
+Vil1	Igs2<em10(Vil1-cre/Esr1*)Cya>	intergenic site 2; endonuclease-mediated mutation 10, Cyagen Biosciences				MGI:7657275
+Vil1	Tg(Vil1-cre)#Gum	transgene insertion, Deborah L Gumucio	alimentary system			MGI:6363341
+Vil1	Tg(Vil1-cre)2Utr	transgene insertion 2, Ken-ichi Yagami			C57BL/6N-Tg(Vil1-cre)2Utr/Rbrc	MGI:7513813
+Vil1	Tg(Vil1-cre/ERT2)23Syr	transgene insertion 23, Sylvie Robine	alimentary system		B6.Cg-Tg(Vil1-cre/ERT2)23Syr/J	MGI:3053826
+Vil1	Vil1<em1(flp)Xug>	villin 1; endonuclease-mediated mutation 1, Geyang Xu				MGI:8260933
+Vil1	Vil1<em1(flpo)Lbrl>	villin 1; endonuclease-mediated mutation 1, Stephen Liberles	liver & biliary system|nervous system|head|alimentary system		C57BL/6-Vil1<em1(flpo)Lbrl>/J	MGI:7482596
+Vil1	Tg(Vil1-cre)INju	transgene insertion I, Model Animal Research Center of Nanjing University				MGI:8190227
+Vil1	Tg(Vil1-cre)20Syr	transgene insertion 20, Sylvie Robine	alimentary system|extraembryonic component|reproductive system|renal & urinary system	head|cardiovascular system|respiratory system|nervous system	STOCK Slc34a2<tm1.1Nhch> Tg(Vil1-cre)20Syr/Orl|C57BL/6N-Hp1bp3<tm1a(EUCOMM)Wtsi> Tg(Vil1-cre)997Gum/H|B6N.Cg-Tg(Vil1-cre)20Syr/J|B6J.Cg-Tg(Vil1-cre)20Syr/MdfJ	MGI:3053819
+Vil1	Tg(Vil1-cre)1000Gum	transgene insertion 1000, Deborah L Gumucio	alimentary system		B6.Cg-Tg(Vil1-cre)1000Gum/J|B6.Cg-Tg(Vil1-cre)1000Gum/J|NOD.Cg-Tg(Vil1-cre)1000Gum/J	MGI:5474779

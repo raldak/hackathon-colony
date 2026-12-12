@@ -1,0 +1,105 @@
+{
+ "version": "6.9",
+ "hitCount": 783,
+ "request": {
+  "queryString": "\"Myh6-cre\" AND SRC:MED",
+  "resultType": "core",
+  "cursorMark": "*",
+  "pageSize": 5,
+  "sort": "CITED desc",
+  "synonym": false
+ },
+ "resultList": {
+  "result": [
+   {
+    "id": "24766806",
+    "source": "MED",
+    "pmid": "24766806",
+    "pmcid": "PMC4104514",
+    "doi": "10.1016/j.cell.2014.03.032",
+    "title": "The oxygen-rich postnatal environment induces cardiomyocyte cell-cycle arrest through DNA damage response.",
+    "authorString": "Puente BN, Kimura W, Muralidhar SA, Moon J, Amatruda JF, Phelps KL, Grinsfelder D, Rothermel BA, Chen R, Garcia JA, Santos CX, Thet S, Mori E, Kinter MT, Rindler PM, Zacchigna S, Mukherjee S, Chen DJ, Mahmoud AI, Giacca M, Rabinovitch PS, Aroumougame A, Shah AM, Szweda LI, Sadek HA.",
+    "journalInfo": {
+     "journal": {
+      "title": "Cell"
+     }
+    },
+    "pubYear": "2014",
+    "abstractText": "The mammalian heart has a remarkable regenerative capacity for a short period of time after birth, after which the majority of cardiomyocytes permanently exit cell cycle. We sought to determine the primary postnatal event that results in cardiomyocyte cell-cycle arrest. We hypothesized that transiti",
+    "citedByCount": 804,
+    "isOpenAccess": "N"
+   },
+   {
+    "id": "32349646",
+    "source": "MED",
+    "pmid": "32349646",
+    "doi": "10.1161/circresaha.120.316509",
+    "title": "Loss of Cardiac Ferritin H Facilitates Cardiomyopathy via Slc7a11-Mediated Ferroptosis.",
+    "authorString": "Fang X, Cai Z, Wang H, Han D, Cheng Q, Zhang P, Gao F, Yu Y, Song Z, Wu Q, An P, Huang S, Pan J, Chen HZ, Chen J, Linkermann A, Min J, Wang F.",
+    "journalInfo": {
+     "journal": {
+      "title": "Circulation research"
+     }
+    },
+    "pubYear": "2020",
+    "abstractText": "<h4>Rationale</h4>Maintaining iron homeostasis is essential for proper cardiac function. Both iron deficiency and iron overload are associated with cardiomyopathy and heart failure via complex mechanisms. Although ferritin plays a central role in iron metabolism by storing excess cellular iron, the ",
+    "citedByCount": 710,
+    "isOpenAccess": "N"
+   },
+   {
+    "id": "23248315",
+    "source": "MED",
+    "pmid": "23248315",
+    "pmcid": "PMC3538265",
+    "doi": "10.1073/pnas.1208863110",
+    "title": "Regulation of neonatal and adult mammalian heart regeneration by the miR-15 family.",
+    "authorString": "Porrello ER, Mahmoud AI, Simpson E, Johnson BA, Grinsfelder D, Canseco D, Mammen PP, Rothermel BA, Olson EN, Sadek HA.",
+    "journalInfo": {
+     "journal": {
+      "title": "Proceedings of the National Academy of Sciences of the United States of America"
+     }
+    },
+    "pubYear": "2013",
+    "abstractText": "We recently identified a brief time period during postnatal development when the mammalian heart retains significant regenerative potential after amputation of the ventricular apex. However, one major unresolved question is whether the neonatal mouse heart can also regenerate in response to myocardi",
+    "citedByCount": 619,
+    "isOpenAccess": "N"
+   },
+   {
+    "id": "28581497",
+    "source": "MED",
+    "pmid": "28581497",
+    "pmcid": "PMC5769930",
+    "doi": "10.1038/nature22978",
+    "title": "The extracellular matrix protein agrin promotes heart regeneration in mice.",
+    "authorString": "Bassat E, Mutlak YE, Genzelinakh A, Shadrin IY, Baruch Umansky K, Yifa O, Kain D, Rajchman D, Leach J, Riabov Bassat D, Udi Y, Sarig R, Sagi I, Martin JF, Bursac N, Cohen S, Tzahor E.",
+    "journalInfo": {
+     "journal": {
+      "title": "Nature"
+     }
+    },
+    "pubYear": "2017",
+    "abstractText": "The adult mammalian heart is non-regenerative owing to the post-mitotic nature of cardiomyocytes. The neonatal mouse heart can regenerate, but only during the first week of life. Here we show that changes in the composition of the extracellular matrix during this week can affect cardiomyocyte growth",
+    "citedByCount": 567,
+    "isOpenAccess": "N"
+   },
+   {
+    "id": "29106401",
+    "source": "MED",
+    "pmid": "29106401",
+    "pmcid": "PMC6477926",
+    "doi": "10.1038/nm.4428",
+    "title": "IRF3 and type I interferons fuel a fatal response to myocardial infarction.",
+    "authorString": "King KR, Aguirre AD, Ye YX, Sun Y, Roh JD, Ng RP, Kohler RH, Arlauckas SP, Iwamoto Y, Savol A, Sadreyev RI, Kelly M, Fitzgibbons TP, Fitzgerald KA, Mitchison T, Libby P, Nahrendorf M, Weissleder R.",
+    "journalInfo": {
+     "journal": {
+      "title": "Nature medicine"
+     }
+    },
+    "pubYear": "2017",
+    "abstractText": "Interferon regulatory factor 3 (IRF3) and type I interferons (IFNs) protect against infections and cancer, but excessive IRF3 activation and type I IFN production cause autoinflammatory conditions such as Aicardi-Gouti\u00e8res syndrome and STING-associated vasculopathy of infancy (SAVI). Myocardial infa",
+    "citedByCount": 557,
+    "isOpenAccess": "Y"
+   }
+  ]
+ }
+}

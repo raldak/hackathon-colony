@@ -16,7 +16,8 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Add-ons are ordinary Django apps, listed comma-separated in COLONY_ADDONS.
-COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer")
+COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer,addons.external_sources,"
+                                           "addons.assistant_core,addons.line_explorer")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -97,7 +98,9 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "colony.api.exception_handler",
     # Login attempts per client IP. Behind a load balancer, set NUM_PROXIES so the
     # real client IP is used rather than the balancer's.
-    "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("COLONY_LOGIN_RATE", "10/min")},
+    "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("COLONY_LOGIN_RATE", "10/min"),
+                               # each assistant question costs model tokens and outside requests
+                               "assistant": os.environ.get("COLONY_ASSISTANT_RATE", "30/hour")},
     "NUM_PROXIES": int(os.environ["DJANGO_NUM_PROXIES"]) if os.environ.get("DJANGO_NUM_PROXIES") else None,
 }
 
@@ -109,6 +112,21 @@ COLONY_WEBHOOK_URL = os.environ.get("COLONY_WEBHOOK_URL", "")
 
 # Re-sync alert tasks right after a workflow (wean, exit, move...) instead of only in the daily run.
 COLONY_REFRESH_TASKS_ON_EVENT = os.environ.get("COLONY_REFRESH_TASKS_ON_EVENT", "1") == "1"
+
+# Outside data sources (addons/external_sources): the only hosts the app may contact.
+COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS", "www.informatics.jax.org,www.ebi.ac.uk")
+COLONY_EXTERNAL_TIMEOUT = float(os.environ.get("COLONY_EXTERNAL_TIMEOUT", "20"))      # seconds per request
+COLONY_EXTERNAL_USER_AGENT = os.environ.get("COLONY_EXTERNAL_USER_AGENT", "colony-app/0.1 (research software)")
+
+# In-app assistants (addons/assistant_core): Claude on Amazon Bedrock. Credentials come from the
+# environment (AWS_PROFILE locally, the instance or task role on AWS), never from settings.
+# This account can call the Claude 4.6 models; the Anthropic SDK is pinned below 2.0 for them.
+COLONY_ASSISTANT_MODEL = os.environ.get("COLONY_ASSISTANT_MODEL", "us.anthropic.claude-opus-4-6-v1")
+COLONY_ASSISTANT_REGION = os.environ.get("COLONY_ASSISTANT_REGION", "us-west-2")
+COLONY_ASSISTANT_EFFORT = os.environ.get("COLONY_ASSISTANT_EFFORT", "medium")
+COLONY_ASSISTANT_MAX_TURNS = int(os.environ.get("COLONY_ASSISTANT_MAX_TURNS", "12"))
+COLONY_ASSISTANT_MAX_TOKENS = int(os.environ.get("COLONY_ASSISTANT_MAX_TOKENS", "16000"))
+COLONY_ASSISTANT_TIMEOUT = float(os.environ.get("COLONY_ASSISTANT_TIMEOUT", "120"))   # seconds per model call
 
 LOGGING = {
     "version": 1,

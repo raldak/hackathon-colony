@@ -174,3 +174,50 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; }
   .task-actions, .task-actions button { width: 100%; }
   .task-actions button { flex: 1; }
 }
+
+/* ---- Line Explorer -------------------------------------------------- */
+.line-explorer .lede { color: var(--muted); max-width: 60ch; }
+.line-explorer .ask-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.line-explorer .ask-row input { flex: 1 1 22rem; min-height: var(--tap); }
+.line-explorer .examples { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;
+  margin: 0.75rem 0 1rem; color: var(--muted); font-size: 0.9rem; }
+.line-explorer .examples .chip { background: #e8eaee; color: var(--text); cursor: pointer;
+  min-height: 0; padding: 0.3rem 0.8rem; }
+.line-explorer .examples .chip:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+
+.answer { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1rem 1.25rem; margin-top: 1rem; }
+.answer h2 { margin-top: 0; }
+.answer .summary { font-size: 1.05rem; max-width: 70ch; }
+.answer h3 { margin: 1.25rem 0 0.4rem; font-size: 1rem; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); }
+
+.claims { list-style: none; padding: 0; margin: 0; }
+.claims li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); max-width: 75ch; }
+.claims li:last-child { border-bottom: 0; }
+.claims li.unsupported { border-left: 3px solid var(--warn); padding-left: 0.6rem; }
+
+.cite { display: inline-block; background: #e8eef8; color: var(--accent); border-radius: 999px;
+  padding: 0.05rem 0.55rem; margin-left: 0.25rem; font-size: 0.85rem; font-weight: 700;
+  text-decoration: none; white-space: nowrap; }
+.cite:hover { background: var(--accent); color: var(--accent-text); }
+
+.flagged { background: #fdf1ee; border: 1px solid var(--warn); border-radius: var(--radius);
+  padding: 0.75rem 1rem; margin: 1rem 0; }
+.flagged p { margin: 0.35rem 0; }
+.flagged ul { margin: 0.35rem 0 0; padding-left: 1.2rem; color: var(--muted); font-size: 0.9rem; }
+
+.alleles { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.alleles th, .alleles td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line);
+  vertical-align: top; }
+.alleles th { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.03em; }
+
+.papers { list-style: none; padding: 0; margin: 0; }
+.papers li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.papers li:last-child { border-bottom: 0; }
+.papers li.picked { border-left: 3px solid var(--accent); padding-left: 0.6rem; }
+.papers .why { color: var(--muted); font-size: 0.9rem; font-style: italic; }
+
+.gaps { color: var(--muted); max-width: 70ch; }
+.provenance { margin: 1.25rem 0 0; padding-top: 0.6rem; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 0.85rem; }

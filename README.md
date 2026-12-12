@@ -21,6 +21,7 @@ python manage.py runserver
 - Browsable REST API: http://localhost:8000/api/ ; breeding planner: `POST /api/planner/cross/` ; census and per diem: `GET /api/reports/census/`
 - Alerts: `python manage.py run_rules` (schedule it daily)
 - Docker: `docker compose up` runs Postgres, the app, and a daily rule runner. Generate migrations in your local virtualenv first.
+- The in-app assistants (Line Explorer) call Claude on Amazon Bedrock. They need AWS credentials in the environment — locally `AWS_PROFILE=<your-sso-profile> python manage.py runserver`, on AWS an instance role. Everything else runs without them; only the Lines tab needs Bedrock.
 
 ### Web interface (frontend/)
 
@@ -47,6 +48,18 @@ The **Import** tab (manager role) takes a colony workbook (.xlsx) or .csv, such 
 
 Real exports belong in `imports/` (git-ignored); tests use synthetic workbooks only.
 
+### Line Explorer
+
+The **Lines** tab answers one question: where is a recombinase driver line (Cre, CreERT2, Dre, Flp) active, and what is known to go wrong with it? Ask for a line (`Vil1-cre`) or a question about one.
+
+The assistant may use two read-only tools: MGI's curated recombinase activity report, and PubMed-indexed papers through Europe PMC. It then hands in a structured answer, and the server checks it before anyone sees it:
+
+- Every citation must name a record those tools returned **in that request**. Invented or mistyped IDs are removed, the removal is shown, and a claim left with no citation is marked unverified.
+- Alongside the written answer, the page shows the MGI table and the paper list unchanged, straight from the sources, so the answer can be checked against them.
+- MGI's "assayed, none found" is kept distinct from "never assayed"; the page says so.
+
+Answers are cached for a day per question. What leaves the app is the typed question and public identifiers only — never a colony record, mouse ID, lab name or person. It is a reading aid, not advice about an experiment, and not an approval.
+
 ## Layout
 
 ```
@@ -66,6 +79,10 @@ colony/             Django app
   management/commands/  seed_demo, run_rules
 frontend/           React + TypeScript + Vite web interface (see Web interface above)
 addons/importer/    spreadsheet import with review (see Importing a spreadsheet)
+addons/external_sources/  the only code that talks to outside sites: MGI, Europe PMC
+                      (allow-listed hosts, caching, pacing; terms recorded in SOURCES.md)
+addons/assistant_core/    Claude on Bedrock: the tool loop and the citation check
+addons/line_explorer/     Line Explorer: where a driver line is active (see Line Explorer)
 addons/example_addon/ template add-on: webhook notifications and a custom rule
 config/             settings (all from environment variables), URLs, health check
 .claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)
