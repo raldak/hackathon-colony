@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
-from addons.external_sources import europepmc, http, mgi
+from addons.external_sources import europepmc, http, impc, mgi
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -75,6 +75,42 @@ class EuropePmcTests(OfflineTestCase):
         self.assertEqual(europepmc.search("zzqqx cre"), [])
         with self.assertRaisesMessage(http.SourceError, "couldn't read"):
             europepmc.search("another query")
+
+
+class ImpcTests(OfflineTestCase):
+    def test_reads_repository_and_what_you_would_receive(self):
+        found = impc.parse_products((FIXTURES / "impc_mfn2.json").read_bytes(), "Mfn2")
+        self.assertEqual(found.symbol, "Mfn2")
+        mice = [p for p in found.products if p.kind == "mouse"]
+        self.assertTrue(mice, "the fixture holds mouse products")
+        self.assertEqual(found.products[0].kind, "mouse", "mice are listed before ES cells")
+        first = mice[0]
+        self.assertEqual(first.repository, "EMMA")
+        self.assertEqual(first.mgi_id, "MGI:2442230")
+        self.assertTrue(first.order_url.startswith("https://"))
+        self.assertIn("C57BL/6N", first.background)
+        self.assertEqual(first.kind_label, "live mice or frozen embryos")
+        cells = [p for p in found.products if p.kind == "es_cell"]
+        self.assertTrue(cells, "ES-cell-only products are kept, with the extra work spelled out")
+        self.assertIn("rederivation", cells[0].kind_label)
+
+    def test_a_line_impc_never_made_is_an_empty_answer_not_an_error(self):
+        self.serve(b'{"response": {"numFound": 0, "docs": []}}')
+        found = impc.search("Vil1")
+        self.assertEqual(found.products, [])
+        self.assertIn("Vil1", found.impc_url)
+
+    def test_an_unreadable_reply_is_a_clear_error(self):
+        with self.assertRaises(http.SourceError):
+            impc.parse_products(b"<html>down for maintenance</html>", "Mfn2")
+
+    def test_the_symbol_is_sent_as_an_exact_match(self):
+        self.serve(b'{"response": {"docs": []}}')
+        impc.search("Mfn2")
+        url = http._open.call_args[0][0]
+        self.assertIn("marker_symbol", url)
+        self.assertIn("Mfn2", url)
+        self.assertTrue(url.startswith("https://www.ebi.ac.uk/"))
 
 
 class HttpTests(OfflineTestCase):

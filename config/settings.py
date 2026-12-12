@@ -17,7 +17,8 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Add-ons are ordinary Django apps, listed comma-separated in COLONY_ADDONS.
 COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer,addons.external_sources,"
-                                           "addons.assistant_core,addons.line_explorer,addons.experiments")
+                                           "addons.assistant_core,addons.line_explorer,addons.experiments,"
+                                           "addons.strain_finder")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

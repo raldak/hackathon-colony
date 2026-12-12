@@ -9,6 +9,7 @@ import LineExplorer from './pages/LineExplorer'
 import ExperimentList from './pages/experiments/ExperimentList'
 import StudyPage from './pages/experiments/StudyPage'
 import SampleList from './pages/samples/SampleList'
+import StrainFinder from './pages/strains/StrainFinder'
 import Login from './pages/Login'
 import { useSession } from './session'
 
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/studies" element={<ExperimentList />} />
           <Route path="/studies/:id" element={<StudyPage />} />
           <Route path="/samples" element={<SampleList />} />
+          <Route path="/strains" element={<StrainFinder />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -50,6 +52,7 @@ function Header() {
         <NavLink to="/studies">Studies</NavLink>
         <NavLink to="/samples">Samples</NavLink>
         <NavLink to="/lines">Lines</NavLink>
+        <NavLink to="/strains">Strains</NavLink>
       </nav>
       <CageJump />
       <div className="topbar-right">

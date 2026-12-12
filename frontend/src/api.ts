@@ -373,3 +373,52 @@ export type LineAnswer = {
 
 export const PRIORITY_LABEL: Record<Task['priority'], string> ={ 1: 'Low', 2: 'Normal', 3: 'High', 4: 'Urgent' }
 export const SEX_LABEL: Record<Mouse['sex'], string> = { M: 'Male', F: 'Female', U: 'Unknown' }
+
+// ── Strain Finder ───────────────────────────────────────────────────────────
+
+export type RepositoryProduct = {
+  kind: 'mouse' | 'es_cell'
+  kind_label: string
+  allele_name: string
+  allele_description: string
+  marker_symbol: string
+  mgi_id: string
+  repository: string
+  order_url: string
+  production_centre: string
+  background: string
+  status: string
+  name: string
+}
+
+export type ColonyMatch = {
+  strains: { id: number; name: string; common_name: string; background: string; source_id: string; mice: number }[]
+  loci: { id: number; symbol: string; label: string }[]
+}
+
+export type StrainSearch = {
+  query: string
+  gene_symbol: string
+  repositories: RepositoryProduct[]
+  drivers: LineAllele[]
+  in_colony: ColonyMatch
+  elsewhere: { name: string; what: string; url: string }[]
+  problems: string[]
+}
+
+export type WishListEntry = {
+  id: number
+  lab: number
+  symbol: string
+  allele_name: string
+  mgi_id: string
+  repository: string
+  order_url: string
+  form: string
+  why: string
+  status: 'wanted' | 'requested' | 'arrived' | 'dropped'
+  status_label: string
+  note: string
+  added_by_name: string
+  created_at: string
+}
