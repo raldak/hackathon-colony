@@ -215,7 +215,14 @@ legend { font-weight: 650; }
 }
 .panel-head h2 { margin: 0; font-size: 1.05rem; }
 .panel-body { padding: 1.1rem; }
+
+/* A table that is already inside a panel keeps the panel's frame rather than drawing a second
+   one of its own: that double edge was half the "lines outside the boxes". */
+.panel > table, .panel-body > table {
+  border: 0; border-radius: 0; box-shadow: none; width: 100%;
+}
 .panel-body > table { margin: -1.1rem; width: calc(100% + 2.2rem); }
+.panel > table thead, .panel-body > table thead { background: var(--ink-050); }
 
 .badge, .pill {
   display: inline-flex; align-items: center; gap: .3rem;
