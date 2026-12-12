@@ -79,17 +79,23 @@ export default function PkAssistant() {
         ))}
       </p>
 
-      <p className="danger-note">
-        <strong>Not an approval.</strong> Everything below is a summary of published literature.
-        Your IACUC protocol decides what may be given, by what route, and in what volume. A person
-        checks every number before any animal is dosed.
-      </p>
-      <p className="warn-note">
-        Only the compound name is sent outside. Your colony records never leave the app.
-      </p>
+      {/* Standing facts about what this tool is, not a warning that something went wrong. Styled
+          as a quiet note so it stays readable on every visit instead of being tuned out. */}
+      <div className="scope-note">
+        <h2>What this is</h2>
+        <dl>
+          <dt>Not an approval</dt>
+          <dd>
+            Everything below is a summary of published literature. Your IACUC protocol decides
+            what may be given, by what route, and in what volume. A person checks every number
+            before any animal is dosed.
+          </dd>
+          <dt>Nothing of yours is sent out</dt>
+          <dd>Only the compound name leaves the app. Your colony records never do.</dd>
+        </dl>
+      </div>
 
-      {busy && <p className="muted">This takes a couple of minutes: it is reading papers, not guessing.</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
 
       {result && (
         <>

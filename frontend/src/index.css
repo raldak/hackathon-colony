@@ -525,8 +525,7 @@ ul.plain > li:last-child { border-bottom: none; }
   margin: 1.5rem 0 0.6rem; }
 .pk .draft h3 { font-size: 0.95rem; margin: 1rem 0 0.4rem; }
 .pk .sample-table td { vertical-align: top; }
-.danger-note { background: #fdecec; border: 1px solid #f0b4b4; color: #8a1f1f;
-  border-radius: var(--radius); padding: 0.6rem 0.9rem; margin: 1rem 0 0.4rem; font-size: 0.9rem; }
+/* .danger-note was here: see .scope-note, which replaced it. */
 .unverified { color: #8a1f1f; font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.04em; }
 tr.unsupported td, li.unsupported { opacity: 0.7; }
@@ -1032,3 +1031,65 @@ a.button:hover, .button-link:hover { background: var(--accent-deep); box-shadow:
 .cite:hover { background: var(--accent); color: var(--accent-text); }
 .chip.status-complete { background: var(--accent-soft); color: var(--accent-deep); }
 .chip.status-running { background: var(--ok-wash); color: var(--ok); }
+
+/* ---- Scope notes -----------------------------------------------------------
+   Standing facts about what a tool is and is not. These are read on every
+   visit, so they are a quiet note rather than an alarm: red on pink says
+   "something went wrong", and nothing has. Calm, legible, easy to re-read. */
+.scope-note {
+  margin: 1.25rem 0;
+  padding: .9rem 1.1rem;
+  background: var(--ink-050);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.scope-note h2 {
+  margin: 0 0 .5rem;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+.scope-note dl { margin: 0; display: grid; gap: .55rem; }
+.scope-note dt {
+  font-weight: 650;
+  font-size: .95rem;
+  color: var(--ink-900);
+}
+.scope-note dd {
+  margin: .1rem 0 0;
+  font-size: .92rem;
+  color: var(--ink-700);
+  max-width: 72ch;
+}
+
+/* A caution that is about the content, not about a failure: amber, bounded, readable. Inline
+   .warn stays plain coloured text; only a .warn used as its own block becomes a note. */
+div.warn, p.warn:not(.small) {
+  display: block;
+  padding: .7rem .9rem;
+  margin: .75rem 0;
+  background: var(--warn-wash);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, #fff);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-sm);
+  color: var(--ink-700);
+  font-weight: 400;
+  font-size: .92rem;
+  max-width: 78ch;
+}
+div.warn strong, p.warn:not(.small) strong { color: var(--warn); font-weight: 650; }
+
+/* An error really is a failure, so it keeps red — but as a note, not naked text. */
+p.error[role="alert"] {
+  padding: .7rem .9rem;
+  background: var(--error-wash);
+  border: 1px solid color-mix(in srgb, var(--error) 28%, #fff);
+  border-left: 3px solid var(--error);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+}
+
+.run-note { margin-top: 1.25rem; padding-top: .6rem; border-top: 1px solid var(--line); }
