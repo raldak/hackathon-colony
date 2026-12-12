@@ -37,6 +37,7 @@ from colony_core import genetics
 from . import serializers as s
 from . import services
 from .census import cage_census, colony_snapshot
+from .overview import overview
 from .models import (Allele, Cage, Event, Genotype, Lab, Litter, Locus, Mating, Membership, Mouse, Protocol, Strain,
                      Task)
 from .permissions import LabRole, has_role, resolve_lab
@@ -454,6 +455,15 @@ class PlannerView(APIView):
                 answer["litters_needed"] = genetics.litters_needed(float(p), d["animals_needed"], weaned,
                                                                    d["confidence"])
         return Response(answer)
+
+
+class OverviewView(APIView):
+    """GET /api/overview/ — the dashboard in one request. Read-only."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        lab = resolve_lab(request, "viewer")
+        return Response(overview(lab, timezone.localdate()))
 
 
 class CensusView(APIView):

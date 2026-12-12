@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
 
-from colony.api import (CensusView, LoginView, LogoutView, PlannerView, SessionView, addon_urls,
+from colony.api import (CensusView, LoginView, LogoutView, OverviewView, PlannerView, SessionView, addon_urls,
                         router)
 
 admin.site.site_header = admin.site.site_title = "Mouse colony"
@@ -14,6 +14,7 @@ urlpatterns = [
     path("api/", include(router.urls)),
     path("api/", include(addon_urls)),
     path("api/planner/cross/", PlannerView.as_view(), name="planner-cross"),
+    path("api/overview/", OverviewView.as_view(), name="overview"),
     path("api/reports/census/", CensusView.as_view(), name="census"),
     path("api-auth/", include("rest_framework.urls")),
 ]

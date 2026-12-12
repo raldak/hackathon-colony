@@ -1938,3 +1938,81 @@ button.collected-head:hover:not(:disabled) { background: none; color: var(--acce
   .arrive-body { grid-template-columns: 1fr; }
   .arrive-gaps { position: static; }
 }
+
+/* ── the dashboard ─────────────────────────────────────────────────────────
+   Bars are drawn with flex, not SVG: these are counts of records, the rows are
+   few, and CSS bars reflow on a phone where a fixed-width SVG would not.
+   Values sit outside the bar in ink, never inside it in the series colour. */
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+}
+.tiles li {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tile-figure { font-size: 1.9rem; font-weight: 650; line-height: 1.1; color: var(--ink-900); }
+
+.chart-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.chart-panel .panel-head h3 { margin: 0; font-size: 1rem; }
+
+.bar-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bar-rows li {
+  display: grid;
+  grid-template-columns: minmax(96px, 42%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.bar-label {
+  font-size: .85rem;
+  color: var(--ink-700);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-value { font-size: .85rem; font-variant-numeric: tabular-nums; color: var(--ink-900); font-weight: 600; }
+.bar-track, .bar-stack {
+  display: flex;
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ink-100);
+}
+.bar-fill, .bar-seg { height: 100%; border-radius: 4px; }
+/* A 2px gap keeps two touching segments from reading as one block. */
+.bar-seg + .bar-seg { margin-left: 2px; }
+.bar-rest { background: transparent; }
+.chart-footnote { margin: 12px 0 0; font-size: .85rem; color: var(--ink-700); }
+.chart-footnote .over { color: var(--error); }
+
+.risk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.risk-list > li { border-left: 3px solid var(--warn); padding-left: 10px; }
+.risk-list ul { margin: 4px 0 0; padding-left: 16px; }
+.risk-cage { font-weight: 600; }
+.pill.warn { background: var(--warn-wash); color: var(--warn); }
+.chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: .78rem;
+  background: var(--ink-100);
+  color: var(--ink-700);
+}
+.chip.warn { background: var(--warn-wash); color: var(--warn); }
+.chip.error { background: var(--error-wash); color: var(--error); }
+.chip.ok { background: var(--ok-wash); color: var(--ok); }

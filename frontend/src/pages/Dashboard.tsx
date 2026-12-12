@@ -4,7 +4,8 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { api, PRIORITY_LABEL, withParams, type Page, type Task } from '../api'
+import { api, PRIORITY_LABEL, withParams, type Overview, type Page, type Task } from '../api'
+import OverviewPanels from './dashboard/Overview'
 import { useSession } from '../session'
 
 const SHORTCUTS = [
@@ -24,6 +25,16 @@ export default function Dashboard() {
     enabled: !!lab,
   })
 
+  // The figures refresh on their own: the colony changes while people work, and a dashboard
+  // that silently goes stale is how two people end up quoting different numbers in one meeting.
+  const colony = useQuery({
+    queryKey: ['overview', lab?.id],
+    queryFn: () => api<Overview>(withParams('/api/overview/', { lab: lab?.id })),
+    enabled: !!lab,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  })
+
   const rows = tasks.data?.results ?? []
   const groups = ([4, 3, 2, 1] as const)
     .map((priority) => ({ priority, items: rows.filter((task) => task.priority === priority) }))
@@ -33,6 +44,10 @@ export default function Dashboard() {
   return (
     <div className="stack dashboard">
       <Workspaces />
+
+      {colony.isLoading && <p className="muted">Counting the colony…</p>}
+      {colony.error && <p className="error" role="alert">{colony.error.message}</p>}
+      {colony.data && <OverviewPanels data={colony.data} />}
 
       <section className="panel">
         <div className="panel-head">

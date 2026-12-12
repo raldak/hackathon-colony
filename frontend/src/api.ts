@@ -774,3 +774,57 @@ export type Series = {
   auc_basis: string | null
   groups: SeriesGroup[]
 }
+
+// ── the dashboard ───────────────────────────────────────────────────────────
+// One request, GET /api/overview/. Every threshold in it comes from the lab's own policy, and
+// the labels arrive carrying the numbers that drew them, so the client never has to know a rule.
+
+export type AgeBandRow = { key: string; label: string; M: number; F: number; U: number; n: number }
+export type CountRow = { label: string; n: number }
+
+export type Overview = {
+  as_of: string
+  policy: {
+    wean_age_days: number
+    wean_latest_age_days: number
+    min_breeding_age_days: number
+    female_retire_age_days: number
+    max_adults_per_cage: number
+  }
+  totals: {
+    mice_alive: number
+    active_cages: number
+    active_matings: number
+    nursing_litters: number
+    open_tasks: number
+  }
+  by_age: AgeBandRow[]
+  by_sex: CountRow[]
+  by_strain: CountRow[]
+  cages: {
+    cages: number
+    empty: number
+    at_limit: number
+    over_limit: number
+    housed: number
+    places: number
+    default_limit: number
+    occupancy: { label: string; animals: number; n: number }[]
+  }
+  weaning: {
+    litter: number
+    cage: string
+    cage_id: number | null
+    birth_date: string
+    age_days: number
+    pups: number
+    due_on: string
+    stage: string
+  }[]
+  at_risk: {
+    cage: string
+    cage_id: number
+    priority: number
+    reasons: { task: number; title: string; priority: number }[]
+  }[]
+}
