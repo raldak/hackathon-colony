@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { api, ApiError, type Experiment, type Page } from '../../api'
+import { api, ApiError, withParams, type Experiment, type Page } from '../../api'
+import { useSession } from '../../session'
 
 const STATUS_LABEL: Record<Experiment['status'], string> = {
   draft: 'Draft',
@@ -12,6 +13,7 @@ const STATUS_LABEL: Record<Experiment['status'], string> = {
 }
 
 export default function ExperimentList() {
+  const { lab } = useSession()
   const [experiments, setExperiments] = useState<Experiment[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -20,8 +22,9 @@ export default function ExperimentList() {
   const [saving, setSaving] = useState(false)
 
   async function load() {
+    if (!lab) return
     try {
-      const page = await api<Page<Experiment>>('/api/experiments/')
+      const page = await api<Page<Experiment>>(withParams('/api/experiments/', { lab: lab.id }))
       setExperiments(page.results)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load studies.')
@@ -32,17 +35,19 @@ export default function ExperimentList() {
 
   useEffect(() => {
     void load()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lab?.id])
 
   async function create(event: FormEvent) {
     event.preventDefault()
-    if (!code.trim() || !title.trim() || saving) return
+    if (!code.trim() || !title.trim() || saving || !lab) return
     setSaving(true)
     setError('')
     try {
+      // The lab goes with the request: an account in more than one lab can't be guessed at.
       await api<Experiment>('/api/experiments/', {
         method: 'POST',
-        body: { code: code.trim(), title: title.trim() },
+        body: { lab: lab.id, code: code.trim(), title: title.trim() },
       })
       setCode('')
       setTitle('')
@@ -58,7 +63,7 @@ export default function ExperimentList() {
 
   return (
     <section>
-      <h1>Studies</h1>
+      <h1>Studies <span className="muted">{lab?.name}</span></h1>
       {error && <p className="error" role="alert">{error}</p>}
 
       <form onSubmit={create} className="new-study">

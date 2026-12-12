@@ -4,13 +4,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  api, ApiError, type Assignment, type Experiment, type Page,
+  api, ApiError, withParams, type Assignment, type Experiment, type Page,
 } from '../../api'
+import { useSession } from '../../session'
 import CohortBuilder from './CohortBuilder'
 import AnimalRow from './AnimalRow'
 
 export default function StudyPage() {
   const { id } = useParams()
+  const { lab } = useSession()
   const [study, setStudy] = useState<Experiment | null>(null)
   const [animals, setAnimals] = useState<Assignment[]>([])
   const [error, setError] = useState('')
@@ -22,7 +24,7 @@ export default function StudyPage() {
     try {
       const [experiment, assignments] = await Promise.all([
         api<Experiment>(`/api/experiments/${id}/`),
-        api<Page<Assignment>>(`/api/assignments/?experiment=${id}`),
+        api<Page<Assignment>>(withParams('/api/assignments/', { experiment: id, lab: lab?.id })),
       ])
       setStudy(experiment)
       setAnimals(assignments.results)
@@ -32,16 +34,17 @@ export default function StudyPage() {
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, lab?.id])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  async function act(path: string, body: unknown = {}) {
+  // Every write names its lab: an account in more than one lab can't be guessed at.
+  async function act(path: string, body: Record<string, unknown> = {}) {
     setError('')
     try {
-      await api(path, { method: 'POST', body })
+      await api(path, { method: 'POST', body: { lab: lab?.id, ...body } })
       await load()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not work.')

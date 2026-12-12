@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { api, ApiError, type Assignment, type Experiment, type ScheduleRow } from '../../api'
+import { useSession } from '../../session'
 
 export default function AnimalRow({ assignment, study, onChanged, onError }: {
   assignment: Assignment
@@ -9,15 +10,17 @@ export default function AnimalRow({ assignment, study, onChanged, onError }: {
   onChanged: () => Promise<void> | void
   onError: (message: string) => void
 }) {
+  const { lab } = useSession()
   const [open, setOpen] = useState(false)
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
   const [busy, setBusy] = useState(false)
   const lastDose = assignment.doses[assignment.doses.length - 1]
 
-  async function send(path: string, body: unknown = {}) {
+  // The lab goes with every write; the server will not guess it.
+  async function send(path: string, body: Record<string, unknown> = {}) {
     setBusy(true)
     try {
-      await api(path, { method: 'POST', body })
+      await api(path, { method: 'POST', body: { lab: lab?.id, ...body } })
       await onChanged()
       if (open) await loadSchedule()
     } catch (err) {
@@ -102,7 +105,7 @@ export default function AnimalRow({ assignment, study, onChanged, onError }: {
 function Schedule({ rows, assignment, onCollect, busy }: {
   rows: ScheduleRow[]
   assignment: Assignment
-  onCollect: (path: string, body: unknown) => Promise<void>
+  onCollect: (path: string, body: Record<string, unknown>) => Promise<void>
   busy: boolean
 }) {
   if (rows.length === 0) {

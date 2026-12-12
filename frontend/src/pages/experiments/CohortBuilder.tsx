@@ -3,6 +3,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type CohortPlan, type Experiment } from '../../api'
+import { useSession } from '../../session'
 
 function freshSeed() {
   return `${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 7)}`
@@ -12,6 +13,7 @@ export default function CohortBuilder({ study, onCommitted }: {
   study: Experiment
   onCommitted: () => void
 }) {
+  const { lab } = useSession()
   const [seed, setSeed] = useState(freshSeed)
   const [sex, setSex] = useState('')
   const [minAge, setMinAge] = useState('')
@@ -29,6 +31,7 @@ export default function CohortBuilder({ study, onCommitted }: {
     if (balanceSex) balance.push('sex')
     if (balanceLitter) balance.push('litter')
     return {
+      lab: lab?.id,
       seed: seed.trim(),
       sex,
       min_age_days: minAge ? Number(minAge) : null,
@@ -59,7 +62,8 @@ export default function CohortBuilder({ study, onCommitted }: {
     setBusy(true)
     setError('')
     try {
-      await api(`/api/experiments/${study.id}/commit-cohort/`, { method: 'POST', body: plan })
+      await api(`/api/experiments/${study.id}/commit-cohort/`,
+                { method: 'POST', body: { ...plan, lab: lab?.id } })
       onCommitted()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not assign the cohort.')
