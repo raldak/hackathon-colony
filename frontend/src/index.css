@@ -1023,3 +1023,12 @@ a.button:hover, .button-link:hover { background: var(--accent-deep); box-shadow:
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; border-top-color: var(--accent-line); }
 }
+
+/* The last few blues left over from the fixed palette. These are all "a tint of the accent", so
+   they follow the workspace colour like everything else rather than staying blue in a green app. */
+.geno-inferred { background: var(--accent-wash); border-color: var(--accent-line); }
+.dropzone.dragging { border-color: var(--accent); background: var(--accent-wash); }
+.cite { background: var(--accent-soft); color: var(--accent-deep); }
+.cite:hover { background: var(--accent); color: var(--accent-text); }
+.chip.status-complete { background: var(--accent-soft); color: var(--accent-deep); }
+.chip.status-running { background: var(--ok-wash); color: var(--ok); }
