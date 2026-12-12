@@ -11,13 +11,18 @@ import StudyPage from './pages/experiments/StudyPage'
 import SampleList from './pages/samples/SampleList'
 import StrainFinder from './pages/strains/StrainFinder'
 import PkAssistant from './pages/pk/PkAssistant'
-import Login from './pages/Login'
+import PublicSite from './public/PublicSite'
+import About from './public/About'
+import Contact from './public/Contact'
+import Help from './public/Help'
+import Resources from './public/Resources'
 import { useSession } from './session'
 
 export default function App() {
   const { session, loading } = useSession()
   if (loading) return <p className="center muted">Loading…</p>
-  if (!session?.authenticated) return <Login />
+  // Not signed in: the public site, which includes the sign-in form as one of its pages.
+  if (!session?.authenticated) return <PublicSite />
   return (
     <>
       <Header />
@@ -34,6 +39,10 @@ export default function App() {
           <Route path="/samples" element={<SampleList />} />
           <Route path="/strains" element={<StrainFinder />} />
           <Route path="/pk" element={<PkAssistant />} />
+          <Route path="/help" element={<Help />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/resources" element={<Resources />} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -56,6 +65,7 @@ function Header() {
         <NavLink to="/lines">Lines</NavLink>
         <NavLink to="/strains">Strains</NavLink>
         <NavLink to="/pk">PK</NavLink>
+        <NavLink to="/help">Help</NavLink>
       </nav>
       <CageJump />
       <div className="topbar-right">

@@ -494,3 +494,14 @@ export type PkResult = {
   seconds: number
   cached: boolean
 }
+
+// ── Public pages ────────────────────────────────────────────────────────────
+
+export type SiteInfo = {
+  name: string
+  institution: string
+  contact_name: string
+  contact_email: string
+  it_help: string
+  ai_policy_url: string
+}

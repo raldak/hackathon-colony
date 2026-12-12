@@ -18,7 +18,8 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 # Add-ons are ordinary Django apps, listed comma-separated in COLONY_ADDONS.
 COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer,addons.external_sources,"
                                            "addons.assistant_core,addons.line_explorer,addons.experiments,"
-                                           "addons.strain_finder,addons.pk_assistant")
+                                           "addons.strain_finder,addons.pk_assistant,"
+                                           "addons.public_site")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -101,7 +102,9 @@ REST_FRAMEWORK = {
     # real client IP is used rather than the balancer's.
     "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("COLONY_LOGIN_RATE", "10/min"),
                                # each assistant question costs model tokens and outside requests
-                               "assistant": os.environ.get("COLONY_ASSISTANT_RATE", "30/hour")},
+                               "assistant": os.environ.get("COLONY_ASSISTANT_RATE", "30/hour"),
+                               # Reporting a bug needs no account, so it is paced per IP.
+                               "feedback": os.environ.get("COLONY_FEEDBACK_RATE", "20/hour")},
     "NUM_PROXIES": int(os.environ["DJANGO_NUM_PROXIES"]) if os.environ.get("DJANGO_NUM_PROXIES") else None,
 }
 
@@ -115,6 +118,18 @@ COLONY_WEBHOOK_URL = os.environ.get("COLONY_WEBHOOK_URL", "")
 COLONY_REFRESH_TASKS_ON_EVENT = os.environ.get("COLONY_REFRESH_TASKS_ON_EVENT", "1") == "1"
 
 # Outside data sources (addons/external_sources): the only hosts the app may contact.
+# What the public pages say about this deployment. Blank means nobody has filled it in, and the
+# page says so rather than inventing a contact.
+COLONY_SITE = {
+    "name": os.environ.get("COLONY_SITE_NAME", "Colony"),
+    "institution": os.environ.get("COLONY_SITE_INSTITUTION", ""),
+    "contact_name": os.environ.get("COLONY_SITE_CONTACT_NAME", ""),
+    "contact_email": os.environ.get("COLONY_SITE_CONTACT_EMAIL", ""),
+    "it_help": os.environ.get("COLONY_SITE_IT_HELP", "helpdesk@scripps.edu"),
+    "ai_policy_url": os.environ.get("COLONY_SITE_AI_POLICY_URL",
+                                    "https://scrippsresearch.sharepoint.com/sites/adminguide"),
+}
+
 COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS",
                                       "www.informatics.jax.org,www.ebi.ac.uk,pubchem.ncbi.nlm.nih.gov")
 COLONY_EXTERNAL_TIMEOUT = float(os.environ.get("COLONY_EXTERNAL_TIMEOUT", "20"))      # seconds per request
