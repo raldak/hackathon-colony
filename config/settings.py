@@ -50,7 +50,7 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 COLONY_ADDONS = env_list("COLONY_ADDONS", "addons.example_addon,addons.importer,addons.external_sources,"
                                            "addons.assistant_core,addons.line_explorer,addons.experiments,"
                                            "addons.strain_finder,addons.pk_assistant,"
-                                           "addons.public_site")
+                                           "addons.intake,addons.public_site")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

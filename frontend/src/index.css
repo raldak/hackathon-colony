@@ -495,7 +495,22 @@ a.stock:hover { background: var(--accent); color: var(--accent-text); border-col
 }
 .box-grid .square[style] { border-width: 2px; }
 
-/* A cage tile reads like the card on the cage: who is in it, sex, age, line. */
+/* The cage list: cards as they were, or a table when you need to compare cages. */
+.list-controls { align-items: center; }
+.view-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.view-switch button { border: 0; border-radius: 0; padding: .3rem .7rem; }
+.view-switch button.on { background: var(--accent); color: #fff; }
+.cage-table { width: 100%; border-collapse: collapse; }
+.cage-table th, .cage-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: .45rem .6rem;
+  border-bottom: 1px solid var(--line);
+}
+.cage-table thead th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.cage-table tbody th { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sex-counts { display: inline-flex; gap: .25rem; margin-left: .3rem; }
+
 .occupants {
   list-style: none;
   margin: .35rem 0 0;
