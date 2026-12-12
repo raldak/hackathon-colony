@@ -28,6 +28,42 @@ class AssistantError(Exception):
     """The assistant couldn't produce an answer. The message is safe to show."""
 
 
+class Throttled(AssistantError):
+    """The model is rate limited right now. A different model may well not be.
+
+    Worth its own type because the answer is different: every other failure means stop and say
+    so, this one means try the next model on the list.
+    """
+
+
+# Bedrock surfaces a throttle under several names depending on which layer raises it.
+THROTTLE_NAMES = {"RateLimitError", "ThrottlingException", "ThrottlingError",
+                  "TooManyRequestsException", "ServiceQuotaExceededException"}
+
+
+def is_throttle(exc: Exception) -> bool:
+    if type(exc).__name__ in THROTTLE_NAMES:
+        return True
+    status = getattr(exc, "status_code", None)
+    return status == 429 or "throttl" in str(exc).lower()
+
+
+def model_chain(model: str | None = None) -> list[str]:
+    """The model to use, then the ones to fall back to, in order, without repeats.
+
+    A shared account gets throttled on one model while the others have capacity, which is a
+    cheap thing to survive and an expensive thing not to: it is the difference between an
+    assistant that answers and one that shows an error in front of a room.
+    """
+    chain = [model or settings.COLONY_ASSISTANT_MODEL, *settings.COLONY_ASSISTANT_FALLBACK_MODELS]
+    seen, ordered = set(), []
+    for name in chain:
+        if name and name not in seen:
+            seen.add(name)
+            ordered.append(name)
+    return ordered
+
+
 @dataclass
 class ToolOutput:
     content: object                                   # what the model sees (JSON-serializable)
@@ -58,7 +94,21 @@ class RunResult:
 
 def run(*, system: str, question: str, tools: list[Tool], answer_schema: dict, answer_description: str,
         model: str | None = None) -> RunResult:
-    model = model or settings.COLONY_ASSISTANT_MODEL
+    """Run the loop, moving to the next model if the one we are on is throttled."""
+    chain = model_chain(model)
+    for position, candidate in enumerate(chain):
+        try:
+            return _run_on(candidate, system=system, question=question, tools=tools,
+                           answer_schema=answer_schema, answer_description=answer_description)
+        except Throttled:
+            if position + 1 >= len(chain):
+                raise
+            log.warning("%s is throttled; falling back to %s", candidate, chain[position + 1])
+    raise AssistantError("no model was available")        # unreachable: the chain is never empty
+
+
+def _run_on(model: str, *, system: str, question: str, tools: list[Tool], answer_schema: dict,
+            answer_description: str) -> RunResult:
     by_name = {t.name: t for t in tools}
     specs = [t.spec() for t in tools] + [{"name": SUBMIT, "description": answer_description,
                                          "input_schema": answer_schema}]
@@ -75,7 +125,9 @@ def run(*, system: str, question: str, tools: list[Tool], answer_schema: dict, a
                 thinking={"type": "adaptive"}, output_config={"effort": settings.COLONY_ASSISTANT_EFFORT},
                 tools=specs, messages=messages)
         except Exception as exc:  # SDK errors: auth expired, throttled, network
-            log.warning("assistant model call failed: %s", type(exc).__name__)
+            log.warning("assistant model call failed on %s: %s", model, type(exc).__name__)
+            if is_throttle(exc):
+                raise Throttled(f"{model} is busy right now") from None
             raise AssistantError("the AI service couldn't be reached; try again in a minute "
                                  f"({type(exc).__name__})") from None
         usage_in += response.usage.input_tokens

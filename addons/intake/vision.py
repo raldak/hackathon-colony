@@ -22,6 +22,7 @@ import logging
 from django.conf import settings
 
 from addons.assistant_core import bedrock
+from addons.assistant_core.loop import is_throttle, model_chain
 
 log = logging.getLogger("colony.assistant")
 
@@ -160,6 +161,11 @@ GEL_SCHEMA = {
 
 
 def _ask(data: bytes, *, system: str, schema: dict, prompt: str, description: str) -> dict:
+    """Read the image, moving to the next model if the one we are on is throttled.
+
+    Someone standing at a rack with a photo of a cage card should not be told to come back later
+    because a different team is busy using the same shared account.
+    """
     if len(data) > MAX_IMAGE_BYTES:
         raise VisionError("That image is over 5 MB. A photo scaled down to about 2000 pixels "
                           "wide is plenty, and reads just as well.")
@@ -169,27 +175,34 @@ def _ask(data: bytes, *, system: str, schema: dict, prompt: str, description: st
                                      "data": base64.b64encode(data).decode("ascii")}},
         {"type": "text", "text": prompt},
     ]
-    try:
-        response = bedrock.client().messages.create(
-            model=settings.COLONY_ASSISTANT_MODEL,
-            max_tokens=settings.COLONY_ASSISTANT_MAX_TOKENS,
-            system=system,
-            thinking={"type": "adaptive"},
-            output_config={"effort": settings.COLONY_ASSISTANT_EFFORT},
-            tools=[{"name": SUBMIT, "description": description, "input_schema": schema}],
-            messages=[{"role": "user", "content": content}])
-    except Exception as exc:          # auth expired, throttled, network
-        log.warning("vision call failed: %s", type(exc).__name__)
-        raise VisionError("the AI service couldn't be reached; try again in a minute "
-                          f"({type(exc).__name__})") from None
 
-    if response.stop_reason == "refusal":
-        raise VisionError("the model declined to read that image")
-    for block in response.content:
-        if block.type == "tool_use" and block.name == SUBMIT:
-            return block.input if isinstance(block.input, dict) else json.loads(block.input)
-    raise VisionError("nothing could be read from that image. A straight-on photo with the whole "
-                      "card or gel in frame reads best.")
+    chain = model_chain()
+    for position, model in enumerate(chain):
+        try:
+            response = bedrock.client().messages.create(
+                model=model,
+                max_tokens=settings.COLONY_ASSISTANT_MAX_TOKENS,
+                system=system,
+                thinking={"type": "adaptive"},
+                output_config={"effort": settings.COLONY_ASSISTANT_EFFORT},
+                tools=[{"name": SUBMIT, "description": description, "input_schema": schema}],
+                messages=[{"role": "user", "content": content}])
+        except Exception as exc:          # auth expired, throttled, network
+            log.warning("vision call failed on %s: %s", model, type(exc).__name__)
+            if is_throttle(exc) and position + 1 < len(chain):
+                log.warning("%s is throttled; falling back to %s", model, chain[position + 1])
+                continue
+            raise VisionError("the AI service couldn't be reached; try again in a minute "
+                              f"({type(exc).__name__})") from None
+
+        if response.stop_reason == "refusal":
+            raise VisionError("the model declined to read that image")
+        for block in response.content:
+            if block.type == "tool_use" and block.name == SUBMIT:
+                return block.input if isinstance(block.input, dict) else json.loads(block.input)
+        raise VisionError("nothing could be read from that image. A straight-on photo with the "
+                          "whole card or gel in frame reads best.")
+    raise VisionError("every model is busy right now; try again in a minute")
 
 
 def read_cage_card(data: bytes) -> dict:

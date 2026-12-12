@@ -189,6 +189,11 @@ CACHES = {
 }
 
 COLONY_ASSISTANT_MODEL = os.environ.get("COLONY_ASSISTANT_MODEL", "us.anthropic.claude-opus-4-6-v1")
+# A shared account gets throttled on one model while the others have capacity. When that
+# happens the assistants move down this list rather than showing an error.
+COLONY_ASSISTANT_FALLBACK_MODELS = env_list(
+    "COLONY_ASSISTANT_FALLBACK_MODELS",
+    "us.anthropic.claude-sonnet-4-6,us.anthropic.claude-opus-4-5-20251101-v1:0")
 COLONY_ASSISTANT_REGION = os.environ.get("COLONY_ASSISTANT_REGION", "us-west-2")
 COLONY_ASSISTANT_EFFORT = os.environ.get("COLONY_ASSISTANT_EFFORT", "medium")
 COLONY_ASSISTANT_MAX_TURNS = int(os.environ.get("COLONY_ASSISTANT_MAX_TURNS", "12"))
