@@ -116,6 +116,74 @@ class StudyDesignApiTests(ApiTestCase):
         self.assertEqual(theirs.groups.count(), 0)
 
 
+class StorageApiTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.freezer = Freezer.objects.create(lab=self.lab, name="SYN -80", temperature_c=-80)
+        self.rack = Rack.objects.create(freezer=self.freezer, name="R1")
+        self.box = Box.objects.create(rack=self.rack, name="Box A", rows=2, columns=3)
+        self.animal = self.mouse("SYN-STORE")
+
+    def collect(self, uid):
+        response = self.post("/api/samples/collect/", {
+            "lab": self.lab.pk, "mouse": self.animal.pk, "tissue": "liver", "uid": uid})
+        self.assertEqual(response.status_code, 201)
+        return response.json()["id"]
+
+    def test_setting_up_a_freezer_rack_and_box(self):
+        freezer = self.post("/api/freezers/", {"lab": self.lab.pk, "name": "SYN -20",
+                                               "temperature_c": -20})
+        self.assertEqual(freezer.status_code, 201)
+        rack = self.post("/api/racks/", {"lab": self.lab.pk, "freezer": freezer.json()["id"],
+                                         "name": "Shelf 1"})
+        self.assertEqual(rack.status_code, 201)
+        box = self.post("/api/boxes/", {"lab": self.lab.pk, "rack": rack.json()["id"],
+                                        "name": "Box B", "rows": 9, "columns": 9})
+        self.assertEqual(box.status_code, 201)
+        self.assertEqual(box.json()["capacity"], 81)
+
+    def test_box_contents_draw_the_whole_grid(self):
+        """The screen draws a box as a grid, so every square comes back, filled or not."""
+        sample_id = self.collect("SYN-S1")
+        self.post(f"/api/samples/{sample_id}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "B2"})
+
+        body = self.client.get(f"/api/boxes/{self.box.pk}/contents/?lab={self.lab.pk}").json()
+        squares = {s["position"]: s for s in body["squares"]}
+        self.assertEqual(len(squares), 6, "2 x 3 grid")
+        self.assertEqual(squares["B2"]["uid"], "SYN-S1")
+        self.assertEqual(squares["B2"]["mouse_uid"], "SYN-STORE")
+        self.assertIsNone(squares["A1"]["sample"])
+
+    def test_a_box_holding_samples_cannot_be_deleted(self):
+        sample_id = self.collect("SYN-S1")
+        self.post(f"/api/samples/{sample_id}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
+        response = self.client.delete(f"/api/boxes/{self.box.pk}/?lab={self.lab.pk}")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("still holds samples", response.json()["detail"])
+
+    def test_using_a_sample_up_frees_the_square_for_the_next_one(self):
+        first = self.collect("SYN-S1")
+        self.post(f"/api/samples/{first}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
+        self.post(f"/api/samples/{first}/use/", {"lab": self.lab.pk, "status": "used_up",
+                                                 "reason": "ran the assay"})
+        second = self.collect("SYN-S2")
+        moved = self.post(f"/api/samples/{second}/store/",
+                          {"lab": self.lab.pk, "box": self.box.pk, "position": "A1"})
+        self.assertEqual(moved.status_code, 200)
+
+    def test_samples_can_be_filtered_by_what_still_needs_putting_away(self):
+        self.collect("SYN-S1")
+        stored = self.collect("SYN-S2")
+        self.post(f"/api/samples/{stored}/store/",
+                  {"lab": self.lab.pk, "box": self.box.pk, "position": "A3"})
+        listed = self.client.get(f"/api/samples/?lab={self.lab.pk}&status=stored").json()
+        unplaced = [s for s in listed["results"] if s["box"] is None]
+        self.assertEqual([s["uid"] for s in unplaced], ["SYN-S1"])
+
+
 class RunStudyApiTests(ApiTestCase):
     """The demo path: assign, start, dose, see the schedule, collect, store."""
 

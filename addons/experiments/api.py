@@ -33,10 +33,11 @@ from colony.models import Mouse
 
 from . import cohort as cohort_builder
 from . import services
-from .models import Assignment, Box, Experiment, Group, Sample, Timepoint
+from .models import Assignment, Box, Experiment, Freezer, Group, Rack, Sample, Timepoint
 from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
-                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, GroupSerializer,
-                          SampleSerializer, StoreIn, TimepointSerializer, UseIn)
+                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, FreezerSerializer,
+                          GroupSerializer, RackSerializer, SampleSerializer, StoreIn,
+                          TimepointSerializer, UseIn)
 
 
 def _checked(form_class, request):
@@ -299,11 +300,60 @@ class SampleViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
         return Response(SampleSerializer(sample).data)
 
 
-class BoxViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
-                 viewsets.GenericViewSet):
+class StorageViewSet(LabScoped, viewsets.ModelViewSet):
+    """Freezers, racks and boxes. Furniture, not records: plain CRUD.
+
+    What can't happen is losing track of a sample: anything holding one refuses to be deleted,
+    with a message that says what to do instead.
+    """
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response({"detail": "this still holds samples, so it can't be removed. "
+                                       "Move or use up its samples first."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+
+class FreezerViewSet(StorageViewSet):
+    queryset = Freezer.objects.prefetch_related("racks")
+    serializer_class = FreezerSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(lab=self.request_lab())
+
+
+class RackViewSet(StorageViewSet):
+    queryset = Rack.objects.select_related("freezer")
+    serializer_class = RackSerializer
+    lab_path = "freezer__lab"
+
+
+class BoxViewSet(StorageViewSet):
     queryset = Box.objects.select_related("rack", "rack__freezer")
     serializer_class = BoxSerializer
     lab_path = "rack__freezer__lab"
+
+    @action(detail=True, methods=["get"])
+    def contents(self, request, pk=None):
+        """What is in each square, so a box can be drawn as the grid it is."""
+        box = self.get_object()
+        held = {s.position: s for s in box.samples.filter(status=Sample.Status.STORED)
+                .select_related("mouse")}
+        squares = []
+        for row in range(box.rows):
+            for column in range(1, box.columns + 1):
+                position = f"{chr(ord('A') + row)}{column}"
+                sample = held.get(position)
+                squares.append({
+                    "position": position,
+                    "sample": sample.pk if sample else None,
+                    "uid": sample.uid if sample else None,
+                    "tissue": sample.tissue if sample else None,
+                    "mouse_uid": sample.mouse.uid if sample else None,
+                })
+        return Response({"box": BoxSerializer(box).data, "squares": squares})
 
 
 router.register("experiments", ExperimentViewSet)
@@ -311,4 +361,6 @@ router.register("groups", GroupViewSet)
 router.register("timepoints", TimepointViewSet)
 router.register("assignments", AssignmentViewSet)
 router.register("samples", SampleViewSet)
+router.register("freezers", FreezerViewSet)
+router.register("racks", RackViewSet)
 router.register("boxes", BoxViewSet)

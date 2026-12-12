@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from .models import Assignment, Box, DosingEvent, Experiment, Group, Sample, Timepoint
+from .models import (Assignment, Box, DosingEvent, Experiment, Freezer, Group, Rack, Sample,
+                     Timepoint)
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -81,6 +82,25 @@ class SampleSerializer(serializers.ModelSerializer):
     def get_minutes_after_dose(self, sample) -> float | None:
         minutes = sample.minutes_after_dose()
         return None if minutes is None else round(minutes, 1)
+
+
+class FreezerSerializer(serializers.ModelSerializer):
+    racks = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Freezer
+        fields = ("id", "name", "temperature_c", "location", "racks")
+
+    def get_racks(self, freezer) -> list[dict]:
+        return [{"id": rack.pk, "name": rack.name} for rack in freezer.racks.all()]
+
+
+class RackSerializer(serializers.ModelSerializer):
+    freezer_name = serializers.CharField(source="freezer.name", read_only=True)
+
+    class Meta:
+        model = Rack
+        fields = ("id", "freezer", "freezer_name", "name")
 
 
 class BoxSerializer(serializers.ModelSerializer):

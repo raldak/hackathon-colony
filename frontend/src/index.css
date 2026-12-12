@@ -298,3 +298,46 @@ button.quiet { background: transparent; color: var(--muted); border: 1px solid v
 .add-row .narrow, .design .narrow { width: 6rem; }
 .inline-check { display: flex; align-items: center; gap: 0.3rem; font-size: 0.9rem;
   color: var(--muted); }
+
+/* ---- Samples and storage -------------------------------------------- */
+.tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0 1rem; }
+.tabs button { background: transparent; color: var(--muted); border: 1px solid var(--line);
+  min-height: 0; padding: 0.4rem 0.9rem; }
+.tabs button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.tabs .count { background: var(--warn); color: #fff; border-radius: 999px; padding: 0 0.4rem;
+  margin-left: 0.3rem; font-size: 0.8rem; }
+
+.sample-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.sample-table th, .sample-table td { text-align: left; padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line); }
+.sample-table th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.03em; }
+.sample-table .row-actions { display: flex; gap: 0.35rem; }
+.sample-table .row-actions button { min-height: 0; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+
+.overlay { position: fixed; inset: 0; background: rgba(22, 25, 29, 0.5); display: flex;
+  align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+.dialog { background: var(--card); border-radius: var(--radius); padding: 1.25rem;
+  max-width: min(42rem, 95vw); max-height: 90vh; overflow: auto; }
+.dialog h2 { margin-top: 0; }
+.dialog-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
+
+.box-grid { display: grid; gap: 3px; margin: 0.75rem 0; }
+.box-grid .square { min-height: 0; padding: 0.4rem 0.1rem; font-size: 0.7rem; font-weight: 600;
+  background: #e8f3ea; color: var(--ok); border: 1px solid #bcdcc5; border-radius: 4px; }
+.box-grid .square:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.box-grid .square.taken { background: #e8eaee; color: var(--muted); border-color: var(--line);
+  cursor: not-allowed; }
+.box-grid .square.mine { background: #fff4cc; color: #7a5600; border-color: #e0c56b; }
+.picked-square { background: var(--bg); border-radius: var(--radius); padding: 0.5rem 0.75rem; }
+
+.freezer-card { background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+.freezer-card h3 { margin: 0 0 0.5rem; }
+.rack-row { border-top: 1px solid var(--line); padding: 0.5rem 0; }
+.box-list { list-style: none; padding: 0; margin: 0.3rem 0; }
+.box-list li { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; }
+.box-list button.link { background: none; border: none; color: var(--accent); font-weight: 600;
+  text-decoration: underline; padding: 0; min-height: 0; cursor: pointer; }
+.box-list .quiet { min-height: 0; padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+.add-freezer { border-top: 1px solid var(--line); padding-top: 0.75rem; }

@@ -296,6 +296,36 @@ export type StudySample = {
   notes: string
 }
 
+export type Freezer = {
+  id: number
+  name: string
+  temperature_c: number | null
+  location: string
+  racks: { id: number; name: string }[]
+}
+
+export type Box = {
+  id: number
+  name: string
+  rack: number
+  rack_name: string
+  freezer_name: string
+  rows: number
+  columns: number
+  capacity: number
+  used: number
+  contents: string
+}
+
+// Every square of a box, filled or not, so it can be drawn as the grid it is.
+export type Square = {
+  position: string
+  sample: number | null
+  uid: string | null
+  tissue: string | null
+  mouse_uid: string | null
+}
+
 // Line Explorer. Every citation in `answer` was checked against `sources` on the server;
 // `flagged_citations` lists what was removed, and a claim with supported=false has no backing.
 export type CitedClaim = { statement: string; citations: string[]; supported: boolean }
