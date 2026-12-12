@@ -20,6 +20,8 @@
   --text: var(--ink-900);
   --muted: var(--ink-500);
   --line: var(--ink-200);
+  /* The signed-out site's colour. Once you sign in, session.tsx replaces this with the
+     workspace's species colour, so the app never looks like the front door. */
   --accent: #2f6f4e;
   --accent-text: #ffffff;
 
@@ -1093,3 +1095,46 @@ p.error[role="alert"] {
 }
 
 .run-note { margin-top: 1.25rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+
+/* ---- Cages by what they are for -------------------------------------------
+   A rack holds breeding, weaning and holding cages side by side, and which is
+   which is the thing you are looking for when you scan the list. A pastel wash
+   makes that readable at arm's length.
+
+   The tint never carries the meaning on its own: every tile and row also spells
+   the kind out in a pill, and the filter above names it. That matters for
+   colour-blind readers and for anyone printing this in grey. */
+.cage-tile[data-kind], .cage-table tbody tr[data-kind] { --kind: var(--ink-100); --kind-ink: var(--ink-700); }
+[data-kind="breeding"]     { --kind: #fbe6ee; --kind-ink: #8a3f6b; }
+[data-kind="weaning"]      { --kind: #fdf1dc; --kind-ink: #8a5a1b; }
+[data-kind="holding"]      { --kind: #e9eef5; --kind-ink: #44566b; }
+[data-kind="experimental"] { --kind: #e8eafb; --kind-ink: #434c93; }
+[data-kind="quarantine"]   { --kind: #fde8e4; --kind-ink: #9b4230; }
+
+.cage-tile[data-kind] {
+  background: linear-gradient(var(--kind), color-mix(in srgb, var(--kind) 35%, #fff));
+  border-color: color-mix(in srgb, var(--kind-ink) 22%, #fff);
+}
+.cage-tile[data-kind]:hover {
+  border-color: var(--kind-ink);
+  box-shadow: var(--shadow-2);
+}
+.tile-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tile-count { font-weight: 600; font-size: .95rem; margin-top: .15rem; }
+
+.kind-pill {
+  display: inline-block;
+  padding: .1rem .55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kind-ink) 14%, #fff);
+  color: var(--kind-ink);
+  border: 1px solid color-mix(in srgb, var(--kind-ink) 25%, #fff);
+  font-size: .72rem; font-weight: 700;
+  text-transform: capitalize; letter-spacing: .01em;
+  white-space: nowrap;
+}
+
+/* In the list the wash goes on the row, kept pale so the text on top stays comfortable. */
+.cage-table tbody tr[data-kind] { background: color-mix(in srgb, var(--kind) 45%, #fff); }
+.cage-table tbody tr[data-kind]:hover { background: var(--kind); }
+.cage-table tbody tr[data-kind] > th { box-shadow: inset 3px 0 0 var(--kind-ink); }

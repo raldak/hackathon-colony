@@ -30,7 +30,10 @@ class Species:
     name: str                       # "Mouse"
     plural: str                     # "mice"
     latin: str
-    colour: str                     # workspace accent, so you can see which one you are in
+    # Workspace accent, so you can see which one you are in. Keep these apart from each other
+    # *and* from the signed-out site's green, or signing in does not look like going anywhere.
+    # Each needs at least 4.5:1 against white, since white text sits on it in the nav.
+    colour: str
     policy: dict = field(default_factory=dict)      # ColonyPolicy overrides
     # Which assistants have a source that can answer for this species.
     line_explorer: bool = False     # MGI recombinase report: mouse only
@@ -45,7 +48,7 @@ class Species:
 
 
 MOUSE = Species(
-    key="mouse", name="Mouse", plural="mice", latin="Mus musculus", colour="#2f6f4e",
+    key="mouse", name="Mouse", plural="mice", latin="Mus musculus", colour="#3f4e9c",
     policy={},                      # ColonyPolicy's own defaults are the mouse ones
     line_explorer=True, repositories=True, gene_source="MGI",
     links=(("MGI", "nomenclature, alleles and phenotypes",

@@ -58,7 +58,7 @@ export default function CageList() {
         {canWrite && <Link to="/cages/new" className="button">Add a cage</Link>}
       </div>
 
-      {rows.length === 0 && <p className="card muted">No cages to show.</p>}
+      {rows.length === 0 && <p className="empty">No cages to show.</p>}
       {rows.length > 0 && (view === 'cards' ? <Cards cages={rows} /> : <List cages={rows} />)}
     </section>
   )
@@ -72,11 +72,15 @@ function Cards({ cages }: { cages: Cage[] }) {
         const full = cage.residents.length > cage.capacity
         return (
           <li key={cage.id}>
-            <Link to={`/cages/${encodeURIComponent(cage.barcode)}`} className="card cage-tile">
-              <strong>{cage.barcode}</strong>
-              <span className="muted">{cage.kind}{cage.position && ` · ${cage.position}`}</span>
-              <span className={full ? 'warn' : ''}>
-                {cage.residents.length} / {cage.capacity}{full && ' (over capacity)'}
+            <Link to={`/cages/${encodeURIComponent(cage.barcode)}`} className="card cage-tile"
+                  data-kind={cage.kind}>
+              <span className="tile-top">
+                <strong>{cage.barcode}</strong>
+                <span className="kind-pill">{cage.kind}</span>
+              </span>
+              {cage.position && <span className="muted small">position {cage.position}</span>}
+              <span className={`tile-count ${full ? 'warn small' : ''}`}>
+                {cage.residents.length} / {cage.capacity}{full && ' — over capacity'}
               </span>
             </Link>
           </li>
@@ -103,11 +107,11 @@ function List({ cages }: { cages: Cage[] }) {
           const people = cage.occupants ?? []
           const full = people.length > cage.capacity
           return (
-            <tr key={cage.id}>
+            <tr key={cage.id} data-kind={cage.kind}>
               <th scope="row">
                 <Link to={`/cages/${encodeURIComponent(cage.barcode)}`}>{cage.barcode}</Link>
               </th>
-              <td>{cage.kind}</td>
+              <td><span className="kind-pill">{cage.kind}</span></td>
               <td className="muted">
                 {cage.position || '—'}
                 {cage.protocol_number && <div className="small">{cage.protocol_number}</div>}
