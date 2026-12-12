@@ -3,10 +3,14 @@
 
 import { useState } from 'react'
 import { api, ApiError, type LineAnswer } from '../api'
+import { useSession } from '../session'
 
 const EXAMPLES = ['Vil1-cre', 'Myh6-cre/Esr1*', 'Alb-cre', 'Lyz2-cre', 'Nes-cre']
 
 export default function LineExplorer() {
+  // The lab goes with every request, as on every other page: an account in more than one lab
+  // leaves the server unable to pick one, and the request is refused.
+  const { lab } = useSession()
   const [question, setQuestion] = useState('')
   const [result, setResult] = useState<LineAnswer | null>(null)
   const [error, setError] = useState('')
@@ -14,11 +18,11 @@ export default function LineExplorer() {
 
   async function ask(text: string) {
     const trimmed = text.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busy || !lab) return
     setBusy(true)
     setError('')
     try {
-      setResult(await api<LineAnswer>('/api/line-explorer/', { method: 'POST', body: { question: trimmed } }))
+      setResult(await api<LineAnswer>('/api/line-explorer/', { method: 'POST', body: { question: trimmed, lab: lab.id } }))
     } catch (err) {
       setResult(null)
       setError(err instanceof ApiError ? err.message : 'Could not reach the assistant.')
@@ -29,7 +33,7 @@ export default function LineExplorer() {
 
   return (
     <section className="line-explorer">
-      <h1>Line Explorer</h1>
+      <h1>Line Explorer{lab ? ` · ${lab.name}` : ''}</h1>
       <p className="lede">
         Where is a driver line active? Answers come from MGI&rsquo;s curated recombinase records and
         PubMed. Every claim is linked to its source, and anything the sources don&rsquo;t support is
