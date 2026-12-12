@@ -449,3 +449,20 @@ a.stock { background: var(--bg); border: 1px solid var(--line); border-radius: 4
   padding: 0.1rem 0.45rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.82rem; text-decoration: none; color: var(--accent); }
 a.stock:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+/* Information pages, reachable from inside the app as well as before signing in. */
+.app-foot { border-top: 1px solid var(--line); margin-top: 3rem; padding: 1.25rem 1.5rem 2rem; }
+.app-foot nav { display: flex; gap: 1.1rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.app-foot nav a { color: var(--muted); text-decoration: none; font-size: 0.9rem; }
+.app-foot nav a:hover { color: var(--accent); text-decoration: underline; }
+.section-head { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 0.3rem;
+  margin: 2.25rem 0 1rem; }
+.features h3 { font-size: 1rem; margin: 0 0 0.3rem; }
+.features ul.plain > li { border-bottom: none; padding: 0.25rem 0; font-size: 0.9rem; }
+.narrow { max-width: 58ch; }
+.next-links > li { padding: 0.5rem 0; }
+.login { max-width: 26rem; margin: 0 auto; }
+.login-help { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.login-help h2 { font-size: 0.95rem; }
+.login-help li { font-size: 0.9rem; padding: 0.3rem 0; border-bottom: none; }

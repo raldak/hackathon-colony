@@ -46,7 +46,27 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <SiteFooter />
     </>
+  )
+}
+
+// The same pages the public site has, reachable once you are signed in. Someone who hits a bug on
+// a study screen should not have to sign out to report it.
+function SiteFooter() {
+  return (
+    <footer className="app-foot">
+      <nav aria-label="Information">
+        <Link to="/resources">How to use it</Link>
+        <Link to="/about">About</Link>
+        <Link to="/help">Report a problem</Link>
+        <Link to="/contact">Contact</Link>
+      </nav>
+      <p className="muted small">
+        Research record-keeping. It does not decide anything about animal welfare or protocol
+        limits; those stay with the people responsible for them.
+      </p>
+    </footer>
   )
 }
 
@@ -66,7 +86,6 @@ function Header() {
         {species?.line_explorer && <NavLink to="/lines">Lines</NavLink>}
         <NavLink to="/strains">Strains</NavLink>
         <NavLink to="/pk">PK</NavLink>
-        <NavLink to="/help">Help</NavLink>
       </nav>
       <CageJump />
       <div className="topbar-right">

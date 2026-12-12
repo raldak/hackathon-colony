@@ -96,9 +96,10 @@ export default function Resources() {
 
       <h2>Accounts and access</h2>
       <p>
-        You need an account and membership of a lab before anything is visible. If you cannot sign
-        in, or you need access to a lab you are not in, ask whoever administers this deployment
-        {site?.it_help ? <> — at this institution that is <a href={`mailto:${site.it_help}`}>{site.it_help}</a></> : null}.
+        You need an account and membership of a workspace before anything is visible. If you
+        cannot sign in, or you need access to a workspace you are not in, ask whoever administers
+        this deployment
+        {site?.it_help ? <> — for this one, <a href={`mailto:${site.it_help}`}>{site.it_help}</a></> : null}.
       </p>
 
       {site?.ai_policy_url && (

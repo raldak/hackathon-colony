@@ -23,12 +23,11 @@ export default function Contact() {
         anonymously.
       </p>
 
-      <h2>You cannot sign in, or you need access to a lab</h2>
+      <h2>You cannot sign in, or you need access to a workspace</h2>
       <p>
-        Accounts, seats and lab membership are handled by whoever administers this deployment.
+        Accounts and workspace access are handled by whoever administers this deployment.
         {site?.it_help ? (
-          <> At this institution that is{' '}
-            <a href={`mailto:${site.it_help}`}>{site.it_help}</a>.</>
+          <> For this one, that is <a href={`mailto:${site.it_help}`}>{site.it_help}</a>.</>
         ) : (
           <> No administrator contact has been configured for this deployment yet.</>
         )}

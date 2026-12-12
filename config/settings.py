@@ -156,9 +156,11 @@ COLONY_SITE = {
     "institution": os.environ.get("COLONY_SITE_INSTITUTION", ""),
     "contact_name": os.environ.get("COLONY_SITE_CONTACT_NAME", ""),
     "contact_email": os.environ.get("COLONY_SITE_CONTACT_EMAIL", ""),
-    "it_help": os.environ.get("COLONY_SITE_IT_HELP", "helpdesk@scripps.edu"),
-    "ai_policy_url": os.environ.get("COLONY_SITE_AI_POLICY_URL",
-                                    "https://scrippsresearch.sharepoint.com/sites/adminguide"),
+    # Who handles accounts and workspace access for THIS deployment. Deliberately empty:
+    # a hardcoded institution's help desk is wrong for every other deployment, and the
+    # page says "not configured" rather than sending someone to the wrong inbox.
+    "it_help": os.environ.get("COLONY_SITE_IT_HELP", ""),
+    "ai_policy_url": os.environ.get("COLONY_SITE_AI_POLICY_URL", ""),
 }
 
 COLONY_EXTERNAL_HOSTS = env_list("COLONY_EXTERNAL_HOSTS",
