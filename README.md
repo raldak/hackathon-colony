@@ -1,6 +1,10 @@
 # Mouse colony backbone
 
-A working skeleton for mouse colony management software in the spirit of SoftMouse, JCMS, Moustra, and MouseJ: mice, cages, matings, litters, genotypes, pedigrees, IACUC protocols, alerts, per diem, an audit trail, and an add-on system. Django 5.2, Django REST Framework, and PostgreSQL, with the genetics and husbandry logic in a separate pure-Python package.
+One record for in vivo work: a mouse, its cage, its mating, its genotype, its study, its dose and its sample, with a dated trail back to where every number came from — not five systems that have to agree.
+
+In the territory of SoftMouse, JCMS, Moustra and MouseJ, and going further in three directions: studies run from cohort to freezer box, metabolic readings that plot as they are entered, and reading assistants that cannot assert anything they did not fetch. Django 5.2, Django REST Framework, React + TypeScript, Claude on Amazon Bedrock, with the genetics and husbandry logic in a separate pure-Python package.
+
+**Everything in the demo is synthetic.** No real colony record has been in this system.
 
 ## Quick start
 
@@ -9,19 +13,22 @@ Needs Python 3.10 or newer (Django 5.2). If your system Python is older, `uv pyt
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python manage.py makemigrations colony      # first run only; commit the result
-python manage.py migrate
-python manage.py test                       # run this before anything else
+python manage.py migrate                    # SQLite by default; nothing to configure
+python manage.py test                       # 438 tests; run this before anything else
 python manage.py createsuperuser
 python manage.py seed_demo --user <your-username>
 python manage.py runserver
 ```
 
+That is the whole setup on a machine with Python 3.12 and no database installed. The migrations
+are committed, so there is no `makemigrations` step; `seed_demo` fills a workspace with synthetic
+mice, matings, litters, a study and a freezer, and prints what the rules engine found in it.
+
 - Admin (a usable first interface for setup and corrections): http://localhost:8000/admin/
 - Browsable REST API: http://localhost:8000/api/ ; breeding planner: `POST /api/planner/cross/` ; census and per diem: `GET /api/reports/census/`
 - Alerts: `python manage.py run_rules` (schedule it daily)
-- Docker: `docker compose up` runs Postgres, the app, and a daily rule runner. Generate migrations in your local virtualenv first.
-- The in-app assistants (Line Explorer, PK assistant) call Claude on Amazon Bedrock. They need AWS credentials in the environment — locally `AWS_PROFILE=<your-sso-profile> python manage.py runserver`, on AWS an instance role. Everything else runs without them; only the Lines and PK tabs need Bedrock.
+- Docker: `docker compose up` runs Postgres, the app, and a daily rule runner.
+- The assistants (Lines, Strains, PK) and the Intake tab call Claude on Amazon Bedrock. They need AWS credentials in the environment — locally `AWS_PROFILE=<your-sso-profile> python manage.py runserver`, on AWS an instance role. Everything else, the colony and studies included, runs without them.
 
 ### Web interface (frontend/)
 
@@ -35,7 +42,15 @@ npm test           # unit tests (Vitest)
 npm run build      # static build in frontend/dist/
 ```
 
-Sign in with a Django user (for the demo, the one passed to `seed_demo`). Screens so far: the task dashboard, the active cage list, and the cage page (type or scan a cage barcode in the top bar) with record litter, wean, genotype, move, exit, and close-cage actions. The frontend uses session login at `/api/session/` and sends Django's CSRF token on every write.
+Sign in with a Django user (for the demo, the one passed to `seed_demo`). The frontend uses
+session login at `/api/session/` and sends Django's CSRF token on every write.
+
+Screens: the task dashboard · the cage list and cage page (type or scan a barcode in the top bar)
+with record litter, wean, genotype, move, exit and close-cage · spreadsheet import with review ·
+the intake tab for genotyping files, gel photographs and cage cards · studies, with the cohort
+builder, dosing, timepoints, samples, histology and readings · the sample list and freezer boxes ·
+printable bench and recording sheets · Lines, Strains and PK · and the cross planner, which needs
+no account at all.
 
 ### Importing a spreadsheet
 
@@ -74,6 +89,67 @@ Every split runs from a **seed**, which is saved on the study. The same animals,
 
 Animals that leave the study are **excluded with a required reason** and stay on screen — a study has to be able to report its dropouts, not lose them.
 
+### Readings and metabolic studies
+
+A study's **Readings** section is where weights, intake and assay results go in while the study is
+still running, and where the figure builds as they are typed.
+
+Three shapes, and the measure decides which: **longitudinal** (body weight, food and water intake,
+lean and fat mass, tumour volume) draws a line per group over days; **curve** (glucose or insulin in
+a GTT, ITT or PTT) draws a time course with the area under it; **endpoint** (ALT, AST, ALP,
+cholesterol, triglycerides, BUN, creatinine) draws one dot per animal with the group mean — never a
+bar of means alone, which hides both n and the spread. A measure the catalogue does not know is
+treated as an endpoint, because one dot per animal invents no structure the data does not have.
+
+A tolerance test is a **session**, which carries its fast and its challenge dose with the readings:
+a 6-hour and a 16-hour fast are different experiments. The area under the curve is trapezoidal on
+the raw baseline and the app says so, because the incremental area is a different number and papers
+rarely state which they used.
+
+Re-recording the same animal, measure and day **overwrites and is logged as a correction** with
+what it replaced — a second weighing is a correction, not a second data point. A round of readings
+is all-or-nothing: half a weighing round written looks complete and is not. Summary statistics
+(mean, SD, SEM, n) are computed on the server so the figure on screen and the export cannot
+disagree; SD of a single animal is undefined rather than zero.
+
+**On paper and back.** Print a recording sheet for a measure or a session — animals down the side,
+dates or timepoints across the top, boxes to write in — fill it at the bench, then upload it as CSV
+or paste it from a spreadsheet. The sheet's column headings are the ones the upload reads, and its
+`#`, group, cage and notes columns are ignored on the way back. The upload shows every animal,
+column and value before anything is sent, and a row it cannot place stops the whole file rather
+than being skipped: a silently dropped row is how a group ends up with n=4 under a figure that says
+n=6. Dates must be written `2026-12-11`; `11/12/2026` is refused rather than guessed.
+
+### Samples, storage and histology
+
+Collect against a timepoint from a clickable catalogue of 56 tissues in the order a dissection
+goes, with whatever else the lab has typed before offered alongside. Samples go into a square of a
+box, one per square, in a freezer > rack > box tree that can be shared between workspaces.
+
+A sample can be **prepped for histology**: fixative and time in it, cassette, block, orientation,
+stains, sections cut and their thickness. Stages move forwards only — in fixative, processing,
+embedded, sectioned, stained — and each step leaves an event behind it.
+
+### Intake: genotyping files, gels and cage cards
+
+The **Intake** tab reads what is already on paper. A genotyping file (Transnetyx, a core facility,
+or your own spreadsheet, one column per assay or one row per result). A **photograph of a gel** —
+it reports the bands it can see in each lane and recognises water and ladder lanes as controls, not
+as lost animals; which band means which allele stays your call. A **photograph of a cage card** —
+transcribed and lined up against what is on file.
+
+Every one stops at a proposal: you see what it read, what it would change and what it refused to
+guess, and nothing reaches the colony until a person says yes. The photograph is read and then
+dropped; it is never stored.
+
+### The cross planner
+
+`/tools/crosses` needs no account and talks to no server. Pick the parents' genotypes at up to
+three loci and it gives the Punnett distribution, the chance a pup is what you want, how many pups
+and litters you need for a given confidence, and — if the cross is a poor way to get there — better
+pairings, found by searching every combination of parents. It warns when a suggested cross gives
+100 % of the target, because that means no littermate controls.
+
 ## Layout
 
 ```
@@ -99,8 +175,12 @@ addons/assistant_core/    Claude on Bedrock: the tool loop and the citation chec
 addons/line_explorer/     Line Explorer: where a driver line is active (see Line Explorer)
 addons/strain_finder/     Strain Finder: who sells a line, and whether you already have it
 addons/pk_assistant/      PK assistant: published mouse doses and PK, every number cited
-addons/experiments/       in vivo studies: experiments, groups, assignments, dosing,
-                      timepoints, samples, and freezer > rack > box storage
+addons/experiments/       in vivo studies: experiments, groups, assignments, dosing, timepoints,
+                      samples, freezer > rack > box storage, histology preps, assay sessions
+                      and measurements, with the measure catalogue in measures.py and the
+                      tissue catalogue in tissues.py
+addons/intake/            genotyping files, gel photographs and cage cards, read into proposals
+addons/public_site/       the signed-out site: home, about, resources, and the cross planner
 addons/example_addon/ template add-on: webhook notifications and a custom rule
 config/             settings (all from environment variables), URLs, health check
 .claude/            Claude Code subagents, permissions, and hooks (see CLAUDE.md)
@@ -144,4 +224,20 @@ Add-ons can also define their own models (cryopreservation, experiments, surgeri
 
 ## Status
 
-Phase 0 is done. The full suite (98 Django tests plus the `colony_core` tests) passes on Python 3.12 against SQLite; it hasn't been run against Postgres yet. Findings from the Phase 0 reviews that are still open, and the policy questions for the PI, are in `docs/phase0-review.md`. Husbandry numbers in `ColonyPolicy` are common defaults, not regulations: set them to your institution's IACUC policies.
+**586 tests pass**: 438 Django tests (including `colony_core`) on Python 3.12 against SQLite, and
+148 frontend tests under Vitest. It has not been run against Postgres, and there is no CI yet.
+
+Every assistant has been run live against Bedrock and the public databases rather than stubbed. The
+model-fallback chain, the citation check, the control-lane handling on gels and the cage-card mover
+warning were all found and fixed by live runs.
+
+Known gaps, deliberately not hidden: the PK assistant takes about three minutes and holds the
+request open, so it needs to become a background job before this sits behind a load balancer; there
+is no organisation layer above workspaces; rat strain lookup from RGD is not written; the
+ARRIVE-format export is not written; and the charts report mean, SD, SEM and n but no group
+comparison, because the right test has to be chosen before the data is seen. Open findings from the
+Phase 0 reviews, and the policy questions for the PI, are in `docs/phase0-review.md`.
+
+Husbandry numbers in `ColonyPolicy` are common defaults, not regulations: set them to your
+institution's IACUC policies. Before any real colony data enters the system, check Scripps Policy
+708 on acceptable AI use.
