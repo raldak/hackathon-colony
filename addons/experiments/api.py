@@ -22,8 +22,10 @@ save(), so the study invariants and the event trail always apply.
 
 from __future__ import annotations
 
+from django.db.models import ProtectedError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from colony.api import LabScoped, router
@@ -31,10 +33,10 @@ from colony.models import Mouse
 
 from . import cohort as cohort_builder
 from . import services
-from .models import Assignment, Box, Experiment, Sample
+from .models import Assignment, Box, Experiment, Group, Sample, Timepoint
 from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
-                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, SampleSerializer,
-                          StoreIn, UseIn)
+                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, GroupSerializer,
+                          SampleSerializer, StoreIn, TimepointSerializer, UseIn)
 
 
 def _checked(form_class, request):
@@ -137,6 +139,52 @@ class ExperimentViewSet(LabScoped, viewsets.ModelViewSet):
         except services.StudyError as exc:
             return _study_error(exc)
         return Response(ExperimentSerializer(experiment).data)
+
+
+class StudyDesignViewSet(LabScoped, viewsets.ModelViewSet):
+    """Groups and timepoints: the study's design, edited directly.
+
+    Unlike assignments and doses, these are a plan rather than a record of what happened to an
+    animal, so they are ordinary CRUD. What they must not do is rewrite history: a group that
+    animals are assigned to can be edited but not deleted, or those animals would lose the arm
+    they were in.
+    """
+
+    lab_path = "experiment__lab"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        experiment = self.request.query_params.get("experiment")
+        if experiment:
+            qs = qs.filter(experiment=experiment)
+        return qs
+
+    def perform_create(self, serializer):
+        lab = self.request_lab()
+        experiment = Experiment.objects.filter(pk=self.request.data.get("experiment"),
+                                               lab=lab).first()
+        if experiment is None:
+            raise ValidationError({"experiment": "unknown study in this lab"})
+        serializer.save(experiment=experiment)
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "animals are assigned to this, so it can't be removed. "
+                           "Edit it instead, or drop the animals first."},
+                status=status.HTTP_400_BAD_REQUEST)
+
+
+class GroupViewSet(StudyDesignViewSet):
+    queryset = Group.objects.select_related("experiment", "experiment__lab")
+    serializer_class = GroupSerializer
+
+
+class TimepointViewSet(StudyDesignViewSet):
+    queryset = Timepoint.objects.select_related("experiment", "experiment__lab")
+    serializer_class = TimepointSerializer
 
 
 class AssignmentViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
@@ -259,6 +307,8 @@ class BoxViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
 
 
 router.register("experiments", ExperimentViewSet)
+router.register("groups", GroupViewSet)
+router.register("timepoints", TimepointViewSet)
 router.register("assignments", AssignmentViewSet)
 router.register("samples", SampleViewSet)
 router.register("boxes", BoxViewSet)

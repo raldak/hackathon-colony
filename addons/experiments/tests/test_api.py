@@ -73,6 +73,49 @@ class CohortApiTests(ApiTestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
 
+class StudyDesignApiTests(ApiTestCase):
+    def test_adding_and_editing_a_group(self):
+        created = self.post("/api/groups/", {
+            "lab": self.lab.pk, "experiment": self.experiment.pk, "name": "30 mg/kg",
+            "dose": 30, "dose_units": "mg/kg", "route": "po", "target_n": 6})
+        self.assertEqual(created.status_code, 201)
+        group_id = created.json()["id"]
+
+        edited = self.client.patch(f"/api/groups/{group_id}/?lab={self.lab.pk}",
+                                   {"dose": 25}, content_type="application/json")
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.json()["dose"], 25.0)
+
+    def test_a_group_with_animals_cannot_be_deleted(self):
+        """Deleting it would take the arm those animals were in with it."""
+        from addons.experiments import services
+
+        services.assign_mouse(self.experiment, self.treated, self.mouse("SYN-IN-GROUP"))
+        response = self.client.delete(f"/api/groups/{self.treated.pk}/?lab={self.lab.pk}")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("animals are assigned", response.json()["detail"])
+
+    def test_an_empty_group_can_be_deleted(self):
+        response = self.client.delete(f"/api/groups/{self.vehicle.pk}/?lab={self.lab.pk}")
+        self.assertEqual(response.status_code, 204)
+
+    def test_adding_a_timepoint(self):
+        created = self.post("/api/timepoints/", {
+            "lab": self.lab.pk, "experiment": self.experiment.pk, "label": "4 h",
+            "minutes_after_dose": 240})
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(Timepoint.objects.get(pk=created.json()["id"]).experiment,
+                         self.experiment)
+
+    def test_a_group_cannot_be_added_to_another_lab_s_study(self):
+        other_lab = type(self.lab).objects.create(name="Someone else's lab")
+        theirs = Experiment.objects.create(lab=other_lab, code="THEIRS", title="Not mine")
+        response = self.post("/api/groups/", {"lab": self.lab.pk, "experiment": theirs.pk,
+                                              "name": "Sneaky"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(theirs.groups.count(), 0)
+
+
 class RunStudyApiTests(ApiTestCase):
     """The demo path: assign, start, dose, see the schedule, collect, store."""
 

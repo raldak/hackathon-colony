@@ -279,3 +279,22 @@ button.quiet { background: transparent; color: var(--muted); border: 1px solid v
 .proposal .blocked { margin-top: 0.75rem; color: var(--muted); font-size: 0.9rem; }
 .proposal .confirm { display: flex; align-items: center; gap: 0.75rem; margin-top: 1rem;
   flex-wrap: wrap; }
+
+/* ---- Study design (groups and timepoints) --------------------------- */
+.design { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.75rem 1rem; }
+.design h3 { margin: 0.75rem 0 0.4rem; font-size: 0.9rem; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); }
+.design h3:first-child { margin-top: 0; }
+.group-rows, .timepoint-rows { list-style: none; padding: 0; margin: 0 0 0.5rem; }
+.group-rows li, .timepoint-rows li { display: flex; align-items: center; gap: 0.5rem;
+  flex-wrap: wrap; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.group-rows .group-name, .timepoint-rows .group-name { font-weight: 600; min-width: 8rem; }
+.group-rows button, .timepoint-rows button, .add-row button { min-height: 0;
+  padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+.add-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;
+  margin-top: 0.5rem; }
+.add-row input, .add-row select { min-height: 0; padding: 0.35rem 0.5rem; }
+.add-row .narrow, .design .narrow { width: 6rem; }
+.inline-check { display: flex; align-items: center; gap: 0.3rem; font-size: 0.9rem;
+  color: var(--muted); }

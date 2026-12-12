@@ -45,7 +45,7 @@ function mockFetch() {
 }
 
 /** The calls the component made, ignoring the session fetch the providers do. */
-function studyCalls(calls: { url: string }[]) {
+function studyCalls<T extends { url: string }>(calls: T[]): T[] {
   return calls.filter((call) => !call.url.startsWith('/api/session/'))
 }
 

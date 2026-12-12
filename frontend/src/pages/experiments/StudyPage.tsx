@@ -8,6 +8,7 @@ import {
 } from '../../api'
 import { useSession } from '../../session'
 import CohortBuilder from './CohortBuilder'
+import GroupEditor from './GroupEditor'
 import AnimalRow from './AnimalRow'
 
 export default function StudyPage() {
@@ -18,6 +19,7 @@ export default function StudyPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [building, setBuilding] = useState(false)
+  const [editingDesign, setEditingDesign] = useState(false)
 
   const load = useCallback(async () => {
     if (!id) return
@@ -66,8 +68,15 @@ export default function StudyPage() {
                    onClose={() => act(`/api/experiments/${study.id}/close/`,
                                       { status: 'complete' })} />
 
-      <h2>Groups</h2>
-      <GroupTable study={study} />
+      <h2>
+        Design
+        <button type="button" className="inline" onClick={() => setEditingDesign((open) => !open)}>
+          {editingDesign ? 'Done' : 'Edit groups and timepoints'}
+        </button>
+      </h2>
+      {editingDesign
+        ? <GroupEditor study={study} onChanged={load} />
+        : <GroupTable study={study} />}
 
       <h2>
         Animals on study ({onStudy.length})
