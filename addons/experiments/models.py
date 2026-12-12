@@ -546,3 +546,34 @@ class Measurement(Stamped):
 
     def __str__(self):
         return f"{self.assignment.mouse.uid} {self.measure} {self.value}{self.units}"
+
+
+class CollectionSchema(Stamped):
+    """A named set of tissues to take, so a necropsy is one choice rather than twelve.
+
+    The thing this protects against is drift. When each person ticks their own list, one study
+    ends up with "left kidney" and "kidney (L)" and a third with both kidneys in one tube, and
+    nobody notices until the analysis. A schema is the lab writing down what "the standard
+    necropsy" means, once.
+
+    Items are stored as JSON rather than rows because a schema is a template, not a record: it is
+    read when someone starts collecting, copied into real Samples, and then has no further say.
+    Editing a schema must never reach back and change samples already in a freezer.
+    """
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="collection_schemas")
+    name = models.CharField(max_length=80)
+    purpose = models.CharField(max_length=160, blank=True,
+                               help_text="What it is for, e.g. metabolic necropsy, tumour study")
+    items = models.JSONField(default=list, help_text='[{"tissue": "liver", "preservation": "snap_frozen"}]')
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["lab", "name"], name="one_schema_name_per_lab")]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def tissue_count(self) -> int:
+        return len(self.items or [])

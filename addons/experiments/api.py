@@ -46,10 +46,11 @@ from . import services
 from . import arrive as arrive_report
 from . import measures as measure_catalogue
 from . import tissues as tissue_catalogue
-from .models import (Assignment, AssaySession, Box, Experiment, Freezer, Group, HistologyPrep,
-                     Rack, Sample, Timepoint)
+from .models import (Assignment, AssaySession, Box, CollectionSchema, Experiment, Freezer, Group,
+                     HistologyPrep, Rack, Sample, Timepoint)
 from .serializers import (AssignIn, AssignmentSerializer, BoxSerializer, CohortSearchIn, CollectIn,
-                          DoseIn, DoseSerializer, ExcludeIn, ExperimentSerializer, FreezerSerializer,
+                          CollectBatchIn, CollectionSchemaSerializer, DoseIn, DoseSerializer, ExcludeIn,
+                          ExperimentSerializer, FreezerSerializer,
                           AssaySessionIn, AssaySessionSerializer, GroupSerializer, HistologyIn,
                           HistologySerializer, HistologyStageIn, MeasurementSerializer,
                           MeasurementsIn, RackSerializer, SampleSerializer, StoreIn,
@@ -395,6 +396,37 @@ class SampleViewSet(LabScoped, mixins.ListModelMixin, mixins.RetrieveModelMixin,
             return _study_error(exc)
         return Response(SampleSerializer(sample).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=["post"], url_path="collect-batch")
+    def collect_batch(self, request):
+        """Take one schema's worth of tissues from a whole cage at once.
+
+        The animals are resolved here rather than trusted from the client, so an ID from another
+        workspace cannot slip in with the rest of a cage.
+        """
+        lab = self.request_lab("member")
+        wanted = _checked(CollectBatchIn, request)
+        mice = list(Mouse.objects.filter(pk__in=wanted["mice"], lab=lab))
+        missing = set(wanted["mice"]) - {mouse.pk for mouse in mice}
+        if missing:
+            return Response({"mice": f"not in this workspace: {sorted(missing)}"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        # Keep the order the client sent, so the printed labels follow the order of the rack.
+        order = {pk: index for index, pk in enumerate(wanted["mice"])}
+        mice.sort(key=lambda mouse: order[mouse.pk])
+
+        items = wanted.get("items")
+        if wanted.get("schema"):
+            schema = CollectionSchema.objects.filter(pk=wanted["schema"], lab=lab).first()
+            if schema is None:
+                return Response({"schema": "unknown schema"}, status=status.HTTP_400_BAD_REQUEST)
+            items = schema.items
+        try:
+            made = services.collect_batch(lab, mice, items, collected_at=wanted.get("collected_at"),
+                                          actor=request.user, notes=wanted.get("notes", ""))
+        except services.StudyError as exc:
+            return _study_error(exc)
+        return Response(SampleSerializer(made, many=True).data, status=status.HTTP_201_CREATED)
+
     @action(detail=False, methods=["get"])
     def tissues(self, request):
         """The clickable list. Static, so it needs no lab and no database.
@@ -588,4 +620,37 @@ router.register("freezers", FreezerViewSet)
 router.register("racks", RackViewSet)
 router.register("boxes", BoxViewSet)
 router.register("histology", HistologyViewSet)
+class CollectionSchemaViewSet(LabScoped, viewsets.ModelViewSet):
+    """Named sets of tissues. Editing one never reaches back into samples already collected."""
+    queryset = CollectionSchema.objects.all()
+    serializer_class = CollectionSchemaSerializer
+
+    def perform_create(self, serializer):
+        lab = self.request_lab("member")
+        self._name_is_free(lab, serializer.validated_data.get("name", ""))
+        serializer.save(lab=lab)
+
+    def perform_update(self, serializer):
+        lab = self.request_lab("member")
+        name = serializer.validated_data.get("name")
+        if name and name != serializer.instance.name:
+            self._name_is_free(lab, name)
+        serializer.save()
+
+    @staticmethod
+    def _name_is_free(lab, name):
+        """A readable 400 rather than the database's 409.
+
+        Two schemas with one name is a naming mistake someone can fix in the field they are
+        looking at, not a conflict with a record they have never seen.
+        """
+        if CollectionSchema.objects.filter(lab=lab, name__iexact=(name or "").strip()).exists():
+            raise ValidationError({"name": f"this workspace already has a schema called {name}"})
+
+    def perform_destroy(self, instance):
+        self.request_lab("manager")
+        instance.delete()
+
+
+router.register("collection-schemas", CollectionSchemaViewSet)
 router.register("assay-sessions", AssaySessionViewSet)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from .models import (Assignment, AssaySession, Box, DosingEvent, Experiment, Freezer, Group,
-                     HistologyPrep, Measurement, Rack, Sample, Timepoint)
+from .models import (Assignment, AssaySession, Box, CollectionSchema, DosingEvent, Experiment, Freezer,
+                     Group, HistologyPrep, Measurement, Rack, Sample, Timepoint)
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -244,6 +244,51 @@ class CollectIn(serializers.Serializer):
     amount_units = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
     barcode = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+
+class SchemaItemIn(serializers.Serializer):
+    tissue = serializers.CharField(max_length=60)
+    preservation = serializers.ChoiceField(choices=Sample.Preservation.values,
+                                           default=Sample.Preservation.SNAP_FROZEN)
+    amount = serializers.FloatField(required=False, allow_null=True, min_value=0)
+    amount_units = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
+
+
+class CollectionSchemaSerializer(serializers.ModelSerializer):
+    tissue_count = serializers.IntegerField(read_only=True)
+    items = SchemaItemIn(many=True)
+
+    class Meta:
+        model = CollectionSchema
+        fields = ["id", "name", "purpose", "items", "tissue_count", "notes"]
+
+    def validate_items(self, items):
+        if not items:
+            raise serializers.ValidationError("a schema with no tissues collects nothing")
+        if len(items) > 60:
+            raise serializers.ValidationError("that is more tissues than one necropsy takes")
+        seen = set()
+        for item in items:
+            key = (item["tissue"].strip().lower(), item["preservation"])
+            if key in seen:
+                raise serializers.ValidationError(
+                    f"{item['tissue']} is listed twice with the same preservation")
+            seen.add(key)
+        return items
+
+
+class CollectBatchIn(serializers.Serializer):
+    """Several animals, the same set of tissues, one atomic write."""
+    mice = serializers.ListField(child=serializers.IntegerField(), allow_empty=False, max_length=200)
+    schema = serializers.IntegerField(required=False, allow_null=True)
+    items = SchemaItemIn(many=True, required=False)
+    collected_at = serializers.DateTimeField(required=False, allow_null=True)
+    notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+
+    def validate(self, data):
+        if not data.get("schema") and not data.get("items"):
+            raise serializers.ValidationError("choose a schema or list the tissues")
+        return data
 
 
 class StoreIn(serializers.Serializer):

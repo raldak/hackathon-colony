@@ -13,13 +13,14 @@ Events emitted here:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from colony.events import emit
-from colony.models import Mouse
+from colony.models import Lab, Mouse
 
 from . import measures
 from .models import (Assignment, AssaySession, Box, DosingEvent, Experiment, Group, HistologyPrep,
@@ -607,3 +608,62 @@ def measured_in(experiment: Experiment) -> list[dict]:
     return [{"measure": m, "label": measures.label_of(m), "units": measures.units_of(m),
              "shape": measures.shape_of(m), "sessions": sorted(s for s in ids if s)}
             for m, ids in sorted(seen.items())]
+
+
+# ── collecting from more than one animal ────────────────────────────────────
+
+def _tissue_slug(tissue: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", tissue.lower()).strip("-")
+
+
+def suggest_uid(lab: Lab, mouse: Mouse, tissue: str, taken: set[str] | None = None) -> str:
+    """A sample ID that reads as what it is: the animal, then the tissue.
+
+    Traceability is the whole point of the ID, so the animal's own identifier leads it. If that
+    exact ID is already in use — the same tissue taken twice from one animal, which happens with
+    serial bleeds — a number is appended rather than the collection being refused.
+    """
+    base = f"{mouse.uid}-{_tissue_slug(tissue)}"
+    taken = taken or set()
+    if base not in taken and not Sample.objects.filter(lab=lab, uid=base).exists():
+        return base
+    for n in range(2, 100):
+        candidate = f"{base}-{n}"
+        if candidate not in taken and not Sample.objects.filter(lab=lab, uid=candidate).exists():
+            return candidate
+    raise StudyError(f"{base}: too many samples with that name already")
+
+
+@transaction.atomic
+def collect_batch(lab: Lab, mice, items, *, collected_at=None, actor=None, notes="") -> list[Sample]:
+    """Take the same set of tissues from several animals in one go.
+
+    All or nothing. A necropsy bench is the worst place to discover that eight of twelve tubes
+    were recorded: either the whole round is in the database or none of it is, and the person can
+    fix what was wrong and run it again without hunting for duplicates.
+    """
+    mice = list(mice)
+    items = list(items)
+    if not mice:
+        raise StudyError("say which animals this was taken from")
+    if not items:
+        raise StudyError("say which tissues were taken")
+
+    for mouse in mice:
+        if mouse.lab_id != lab.pk:
+            raise StudyError(f"{mouse.uid} is not in this workspace")
+
+    made: list[Sample] = []
+    taken: set[str] = set()
+    for mouse in mice:
+        for item in items:
+            tissue = " ".join(str(item.get("tissue") or "").split())
+            if not tissue:
+                raise StudyError("every line needs a tissue")
+            uid = suggest_uid(lab, mouse, tissue, taken)
+            taken.add(uid)
+            made.append(collect_sample(
+                mouse, tissue, uid=uid, collected_at=collected_at, actor=actor, notes=notes,
+                preservation=item.get("preservation") or Sample.Preservation.SNAP_FROZEN,
+                amount=item.get("amount"), amount_units=item.get("amount_units", "")))
+    return made

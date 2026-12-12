@@ -828,3 +828,13 @@ export type Overview = {
     reasons: { task: number; title: string; priority: number }[]
   }[]
 }
+
+// A named set of tissues to take, so a necropsy is one choice instead of twelve.
+export type CollectionSchema = {
+  id: number
+  name: string
+  purpose: string
+  items: { tissue: string; preservation: string; amount: number | null; amount_units: string }[]
+  tissue_count: number
+  notes: string
+}

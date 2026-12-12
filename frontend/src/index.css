@@ -2147,3 +2147,63 @@ button.collected-head:hover:not(:disabled) { background: none; color: var(--acce
 .notice p { margin: 0 0 4px; font-size: .86rem; }
 .notice p:last-child { margin-bottom: 0; }
 .notice .close { position: absolute; top: 6px; right: 8px; min-height: 26px; padding: 0 .6rem; font-size: .8rem; }
+
+/* ── collecting, and the labels that come out of it ───────────────────────── */
+
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pick-list label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.schema-items, .schema-rows { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.schema-items li { display: flex; gap: 10px; align-items: baseline; }
+.schema-rows li { display: flex; gap: 8px; align-items: center; }
+.schema-rows input { flex: 1 1 12rem; }
+.schema-rows .quiet { min-height: 32px; padding: 0 .7rem; font-size: .82rem; }
+.schema-form {
+  border: 1px solid var(--accent-line);
+  background: var(--accent-wash);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+/* A label is 1.6in × 0.5in — the common cryovial wrap. Fixed in inches, not rem,
+   because the only thing that matters is that it fits the tube. */
+.label-sheet {
+  display: grid;
+  grid-template-columns: repeat(4, 1.6in);
+  gap: .12in;
+}
+.label {
+  width: 1.6in;
+  height: .5in;
+  border: 1px dashed var(--ink-300);
+  border-radius: 2px;
+  padding: .04in .06in;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.12;
+}
+/* The sample ID may run to two lines — it is the only field that must survive in full,
+   so it gets the room and the others are kept to one line each. */
+.label-uid {
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.label-line, .label-date { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label-line { font-size: 6.5pt; }
+.label-date { font-size: 6pt; color: var(--ink-500); }
+
+@media print {
+  .no-print { display: none !important; }
+  .label-page { padding: 0; }
+  /* The guides print: most labs cut these from a plain sheet with scissors, and
+     a faint line is the difference between a straight cut and a crooked one. */
+  .label { border: 1px dashed #bbb; }
+  .label-sheet { gap: .1in; }
+}

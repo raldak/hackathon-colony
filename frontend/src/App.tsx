@@ -4,6 +4,8 @@ import CageList from './pages/cages/CageList'
 import AddCage from './pages/cages/AddCage'
 import ColonySheet from './pages/cages/ColonySheet'
 import ColonyGrid from './pages/grid/ColonyGrid'
+import BatchCollect from './pages/samples/BatchCollect'
+import Labels from './pages/samples/Labels'
 import SubmitGenotypes from './pages/intake/SubmitGenotypes'
 import CageCard from './pages/intake/CageCard'
 import Brand from './Brand'
@@ -56,6 +58,8 @@ export default function App() {
           <Route path="/studies/:id/record" element={<RecordSheet />} />
           <Route path="/studies/:id/arrive" element={<ArriveReport />} />
           <Route path="/samples" element={<SampleList />} />
+          <Route path="/samples/collect" element={<BatchCollect />} />
+          <Route path="/samples/labels" element={<Labels />} />
           <Route path="/strains" element={<StrainFinder />} />
           <Route path="/pk" element={<PkAssistant />} />
           <Route path="/help" element={<Help />} />
@@ -102,6 +106,11 @@ const CAGE_MENU: MenuItem[] = [
   { to: '/imports', label: 'Import a spreadsheet', hint: 'Bring a colony in' },
 ]
 
+const SAMPLE_MENU: MenuItem[] = [
+  { to: '/samples', label: 'Samples and freezers', hint: 'What is collected, and where it is' },
+  { to: '/samples/collect', label: 'Collect from a cage', hint: 'A whole cage against one schema' },
+]
+
 const LINE_MENU: MenuItem[] = [
   { to: '/strains', label: 'Strain finder', hint: 'What you have, and where to get the rest' },
   { to: '/lines', label: 'Ask about a line', hint: 'Answers with their sources' },
@@ -119,7 +128,7 @@ function Header() {
         <NavLink to="/" end>Tasks</NavLink>
         <Menu label="Cages" base="/cages" items={CAGE_MENU} />
         <NavLink to="/studies">Studies</NavLink>
-        <NavLink to="/samples">Samples</NavLink>
+        <Menu label="Samples" base="/samples" items={SAMPLE_MENU} />
         <Menu label="Lines" base="/strains"
               items={species?.line_explorer ? LINE_MENU : LINE_MENU.filter((i) => i.to !== '/lines')} />
         <NavLink to="/pk">PK</NavLink>
