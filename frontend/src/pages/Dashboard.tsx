@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { api, PRIORITY_LABEL, withParams, type Overview, type Page, type Task } from '../api'
+import { api, PRIORITY_LABEL, withParams, type LabPerson, type Overview, type Page, type Task } from '../api'
 import OverviewPanels from './dashboard/Overview'
 import { useSession } from '../session'
 
@@ -144,12 +144,29 @@ function Workspaces() {
 }
 
 export function TaskRow({ task }: { task: Task }) {
-  const { canWrite } = useSession()
+  const { canWrite, lab, session } = useSession()
   const queryClient = useQueryClient()
   const act = useMutation({
     mutationFn: (verb: 'done' | 'dismiss') => api<Task>(`/api/tasks/${task.id}/${verb}/`, { method: 'POST' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tasks'] }),
   })
+
+  // Who can be given work here. Asked for once per workspace and shared by every row, and only
+  // people the server says are members — a task assigned to someone who cannot open the
+  // workspace looks exactly like a task somebody is handling.
+  const people = useQuery({
+    queryKey: ['lab-people', lab?.id],
+    queryFn: () => api<LabPerson[]>(withParams('/api/tasks/people/', { lab: lab?.id })),
+    enabled: !!lab && canWrite,
+    staleTime: 5 * 60_000,
+  })
+
+  const assign = useMutation({
+    mutationFn: (to: string | null) =>
+      api<Task>(`/api/tasks/${task.id}/assign/`, { method: 'POST', body: { to } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+  })
+  const me = session?.authenticated ? session.username : null
   return (
     <li className="task card">
       <div className="task-main">
@@ -161,8 +178,28 @@ export function TaskRow({ task }: { task: Task }) {
             <Link to={`/cages/${encodeURIComponent(task.cage_barcode)}`}>Cage {task.cage_barcode}</Link>
           )}
           {task.mouse_uid && <span>Mouse {task.mouse_uid}</span>}
+          {task.assigned_to && (
+            <span className={task.assigned_to === me ? 'pill here-pill' : 'pill quiet-pill'}>
+              {task.assigned_to === me ? 'Yours' : task.assigned_to}
+            </span>
+          )}
         </p>
+        {canWrite && (
+          <label className="assign">
+            <span className="visually-hidden">Who is doing {task.title}</span>
+            <select value={task.assigned_to ?? ''} disabled={assign.isPending}
+                    onChange={(event) => assign.mutate(event.target.value || null)}>
+              <option value="">Nobody yet</option>
+              {(people.data ?? []).map((person) => (
+                <option key={person.username} value={person.username}>
+                  {person.username === me ? `${person.username} (you)` : person.username}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {act.error && <p className="error" role="alert">{act.error.message}</p>}
+        {assign.error && <p className="error" role="alert">{assign.error.message}</p>}
       </div>
       {canWrite && (
         <div className="task-actions">

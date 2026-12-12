@@ -2207,3 +2207,64 @@ button.collected-head:hover:not(:disabled) { background: none; color: var(--acce
   .label { border: 1px dashed #bbb; }
   .label-sheet { gap: .1in; }
 }
+
+/* ── the calendar ──────────────────────────────────────────────────────────
+   Entries that happened are filled; entries worked out from a policy number
+   are outlined. The difference has to survive a black-and-white printout and
+   a colourblind reader, so it is border style, not hue. */
+
+.cal-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cal-bar h2 { margin: 0; font-size: 1.1rem; min-width: 12ch; }
+.cal-bar .quiet { min-height: 32px; padding: 0 .8rem; font-size: .85rem; }
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.cal-weekday {
+  background: var(--ink-050);
+  padding: 6px 8px;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--ink-700);
+}
+.cal-day { background: var(--card); min-height: 92px; padding: 4px 5px; }
+.cal-day.outside { background: var(--ink-050); }
+.cal-day.outside .cal-date { color: var(--ink-300); }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-date { font-size: .78rem; color: var(--ink-500); font-variant-numeric: tabular-nums; }
+.cal-day ul { list-style: none; margin: 3px 0 0; padding: 0; display: grid; gap: 2px; }
+.cal-entry {
+  font-size: .72rem;
+  line-height: 1.25;
+  padding: 2px 4px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-entry a { color: inherit; text-decoration: none; }
+.cal-entry a:hover { text-decoration: underline; }
+.cal-entry.happened { background: var(--ink-100); color: var(--ink-900); }
+.cal-entry.expected { background: transparent; border: 1px dashed var(--ink-300); color: var(--ink-700); }
+.cal-entry.task.expected { border-color: var(--warn); color: var(--warn); }
+.cal-entry.protocol_expiry { background: var(--error-wash); color: var(--error); }
+
+.cal-legend { list-style: none; display: flex; gap: 18px; margin: 0; padding: 0; font-size: .82rem; color: var(--muted); }
+.cal-legend li { display: flex; align-items: center; gap: 7px; }
+.cal-legend .key { width: 16px; height: 11px; border-radius: 3px; display: inline-block; }
+.cal-legend .key.happened { background: var(--ink-100); border: 1px solid var(--ink-200); }
+.cal-legend .key.expected { border: 1px dashed var(--ink-300); }
+
+.due-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.due-list li { display: grid; grid-template-columns: 11ch 1fr auto; gap: 10px; align-items: baseline; }
+.due-when { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.due-list li.overdue .due-when { color: var(--error); font-weight: 600; }
+.due-what { font-size: .9rem; }
+.assign { display: inline-flex; margin-top: 4px; }
+.assign select { min-height: 30px; padding: 0 .5rem; font-size: .8rem; }

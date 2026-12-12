@@ -20,8 +20,8 @@ from colony_core.generations import Generation, offspring_generation
 from colony_core.policy import FEMALE, MALE, breeder_problems, split_into_cages
 
 from .events import emit
-from .models import (Cage, Counter, CustomField, Genotype, Lab, Litter, Locus, Mating, MatingMember, Mouse,
-                     Task)
+from .models import (Cage, Counter, CustomField, Genotype, Lab, Litter, Locus, Mating, MatingMember,
+                     Membership, Mouse, Task)
 
 ALIVE = Mouse.Status.ALIVE
 SIRE, DAM = MatingMember.Role.SIRE, MatingMember.Role.DAM
@@ -783,6 +783,24 @@ def complete_task(task: Task, *, actor=None) -> Task:
     task.status, task.resolved_at = Task.Status.DONE, timezone.now()
     task.save(update_fields=["status", "resolved_at", "updated_at"])
     emit("task.completed", lab=task.lab, actor=actor, payload={"key": task.key, "title": task.title})
+    return task
+
+
+@transaction.atomic
+def assign_task(task: Task, user, *, actor=None) -> Task:
+    """Put a name against a task, or take one off.
+
+    Only someone who already has a role in the lab can be assigned. Assigning work to a person
+    who cannot open the workspace produces a task nobody can see and nobody does, which looks
+    exactly like a task somebody is handling.
+    """
+    if user is not None and not Membership.objects.filter(lab=task.lab, user=user).exists():
+        raise ColonyError(f"{user.get_username()} is not a member of {task.lab.name}")
+    task.assigned_to = user
+    task.save(update_fields=["assigned_to", "updated_at"])
+    emit("task.assigned", lab=task.lab, actor=actor,
+         payload={"key": task.key, "title": task.title,
+                  "to": user.get_username() if user is not None else None})
     return task
 
 

@@ -37,7 +37,11 @@ export type Task = {
   cage_barcode: string | null
   mating: number | null
   litter: number | null
+  /** Username, or null when nobody has taken it. Set with POST /api/tasks/{id}/assign/. */
+  assigned_to: string | null
 }
+
+export type LabPerson = { username: string; role: string }
 
 export type Cage = {
   id: number
@@ -837,4 +841,36 @@ export type CollectionSchema = {
   items: { tissue: string; preservation: string; amount: number | null; amount_units: string }[]
   tissue_count: number
   notes: string
+}
+
+// ── the calendar ────────────────────────────────────────────────────────────
+// Derived from the records on every request, never stored. "expected" entries are arithmetic on
+// a policy number and are drawn differently from things that actually happened.
+
+export type CalendarEntry = {
+  on: string
+  kind: 'birth' | 'wean_due' | 'mating_set_up' | 'litter_expected' | 'protocol_expiry' | 'task'
+  certainty: 'happened' | 'expected'
+  title: string
+  cage: string
+  detail: string
+  task: number | null
+  priority: number | null
+}
+
+export type DueTask = {
+  task: number
+  title: string
+  due_on: string
+  overdue_days: number
+  priority: number
+  cage: string
+  assigned_to: string | null
+}
+
+export type CalendarMonth = {
+  from: string
+  to: string
+  entries: CalendarEntry[]
+  due_soon: DueTask[]
 }

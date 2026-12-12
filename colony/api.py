@@ -9,11 +9,11 @@ to `addon_urls`.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import logging
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.signals import user_login_failed
 from django.dispatch import receiver
 from django.db import IntegrityError
@@ -37,6 +37,7 @@ from colony_core import genetics
 from . import serializers as s
 from . import services
 from .census import cage_census, colony_snapshot
+from . import calendar
 from .overview import overview
 from .models import (Allele, Cage, Event, Genotype, Lab, Litter, Locus, Mating, Membership, Mouse, Protocol, Strain,
                      Task)
@@ -390,7 +391,7 @@ class LitterViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
 
 
 class TaskViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
-    queryset = Task.objects.select_related("cage", "mouse")
+    queryset = Task.objects.select_related("cage", "mouse", "assigned_to")
     serializer_class = s.TaskSerializer
 
     def get_queryset(self):
@@ -401,7 +402,34 @@ class TaskViewSet(LabScoped, viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(status=state)
         if params.get("cage"):
             qs = qs.filter(cage__barcode=params["cage"])
+        if params.get("assigned_to") == "me":
+            qs = qs.filter(assigned_to=self.request.user)
+        elif params.get("assigned_to") == "nobody":
+            qs = qs.filter(assigned_to__isnull=True)
+        elif params.get("assigned_to"):
+            qs = qs.filter(assigned_to__username=params["assigned_to"])
         return qs
+
+    @action(detail=True, methods=["post"])
+    def assign(self, request, pk=None):
+        """POST {"to": "username"} to hand a task over, or {"to": null} to put it back."""
+        self.request_lab("member")
+        task = self.get_object()
+        username = request.data.get("to")
+        user = None
+        if username:
+            user = get_user_model().objects.filter(username=username).first()
+            if user is None:
+                raise ValidationError({"to": f"no user called {username}"})
+        return Response(s.TaskSerializer(services.assign_task(task, user, actor=request.user)).data)
+
+    @action(detail=False, methods=["get"])
+    def people(self, request):
+        """Who can be given work in this workspace, so the picker cannot offer an outsider."""
+        lab = self.request_lab("viewer")
+        rows = (Membership.objects.filter(lab=lab).select_related("user")
+                .order_by("user__username"))
+        return Response([{"username": m.user.get_username(), "role": m.role} for m in rows])
 
     @action(detail=True, methods=["post"])
     def done(self, request, pk=None):
@@ -455,6 +483,23 @@ class PlannerView(APIView):
                 answer["litters_needed"] = genetics.litters_needed(float(p), d["animals_needed"], weaned,
                                                                    d["confidence"])
         return Response(answer)
+
+
+class CalendarView(APIView):
+    """GET ?from=YYYY-MM-DD&to=YYYY-MM-DD — the colony's dates, derived from the records."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        lab = resolve_lab(request, "viewer")
+        today = timezone.localdate()
+        start = _date(request.query_params.get("from")) or today.replace(day=1)
+        end = _date(request.query_params.get("to")) or (start + timedelta(days=41))
+        try:
+            rows = calendar.entries(lab, start, end)
+        except ValueError as exc:
+            raise ValidationError({"to": str(exc)})
+        return Response({"from": start.isoformat(), "to": end.isoformat(), "entries": rows,
+                         "due_soon": calendar.due_soon(lab, today)})
 
 
 class OverviewView(APIView):

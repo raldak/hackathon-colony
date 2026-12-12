@@ -4,6 +4,7 @@ import CageList from './pages/cages/CageList'
 import AddCage from './pages/cages/AddCage'
 import ColonySheet from './pages/cages/ColonySheet'
 import ColonyGrid from './pages/grid/ColonyGrid'
+import Calendar from './pages/calendar/Calendar'
 import BatchCollect from './pages/samples/BatchCollect'
 import Labels from './pages/samples/Labels'
 import SubmitGenotypes from './pages/intake/SubmitGenotypes'
@@ -42,6 +43,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/calendar" element={<Calendar />} />
           <Route path="/cages" element={<CageList />} />
           <Route path="/cages/new" element={<AddCage />} />
           <Route path="/cages/genotyping" element={<SubmitGenotypes />} />
@@ -126,6 +128,7 @@ function Header() {
       <Brand />
       <nav aria-label="Main">
         <NavLink to="/" end>Tasks</NavLink>
+        <NavLink to="/calendar">Calendar</NavLink>
         <Menu label="Cages" base="/cages" items={CAGE_MENU} />
         <NavLink to="/studies">Studies</NavLink>
         <Menu label="Samples" base="/samples" items={SAMPLE_MENU} />

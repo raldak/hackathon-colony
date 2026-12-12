@@ -134,6 +134,9 @@ class LitterSerializer(serializers.ModelSerializer):
 class TaskSerializer(serializers.ModelSerializer):
     cage_barcode = serializers.CharField(source="cage.barcode", read_only=True, default=None)
     mouse_uid = serializers.CharField(source="mouse.uid", read_only=True, default=None)
+    # The username, not the row id: a task list is read by people, and "assigned to 7" tells
+    # nobody anything. Assignment itself goes through POST /api/tasks/{id}/assign/.
+    assigned_to = serializers.CharField(source="assigned_to.username", read_only=True, default=None)
 
     class Meta:
         model = Task

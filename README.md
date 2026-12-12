@@ -156,11 +156,75 @@ Two rules make it worth having:
 The draft and its gaps copy together, so a pasted methods section cannot look finished when it is
 not. It is a draft to check and finish, not a submission.
 
+### The dashboard
+
+The first screen answers the questions a Monday meeting usually spends twenty minutes
+reconciling: animals by age, sex and strain; how full the racks are; what weans this week; and
+which cages need a person. The figures refresh while you work, so two people quoting the screen
+quote the same number.
+
+Every threshold is the lab's own. Age bands are drawn at the policy's weaning age, minimum
+breeding age and retirement age, and each band carries the number that drew it in its label, so a
+lab that weans at P24 sees its own boundaries. A cage is measured against its own `max_occupancy`
+and only falls back to the lab default when it has none.
+
+Three things it will not do. It never invents an age for an animal whose date of birth nobody
+recorded — those are counted under "age not recorded" rather than quietly called adults. It never
+clamps a crowded cage to full; over the limit is reported as over. And "needs attention" is not a
+second opinion: it is the urgent and high-priority tasks the daily rules already raised, grouped
+by cage, so the dashboard and the task list can never disagree about the same cage.
+
+### The colony sheet
+
+Animals, cages and matings in a grid for people who arrived from a spreadsheet: click a header to
+sort, type in the filter row to narrow on several columns at once, double-click a cell to edit,
+Enter to commit, Escape to put it back. Select rows and set one column across all of them.
+
+It is a view onto the API, not a second way into the database. Every cell sends the request the
+detail page would send, so a sex that genotypes depend on is still refused, a date of birth owned
+by a litter is still refused, and a cage change goes to the move endpoint and lands in the
+animal's history as a move. The server's reason appears in the cell it belongs to. Bulk edit is a
+loop over single rows: fifty rows with three illegal ones write forty-seven and name the three.
+
+Refreshed every fifteen seconds — the honest version of "live", and a number you can read in the
+source rather than a socket that drops quietly.
+
+### The calendar
+
+A month of the colony, worked out from the records every time it is opened rather than stored, so
+it cannot drift out of step with them. Births, matings set up, weans coming, litters expected from
+a timed mating, protocol expiries, and every open task carrying a date.
+
+Facts and predictions are drawn differently and labelled. A birth happened; a wean date is
+arithmetic on the lab's weaning age; an expected litter is arithmetic on a gestation figure that
+is really a range. The difference is border style rather than colour, so it survives a printout
+and a colourblind reader, and the detail line names the number that produced it.
+
+Tasks can be handed to a named person — only someone who is a member of the workspace, because
+work assigned to somebody who cannot open it looks exactly like work somebody is handling.
+
+**On reminders.** "Due now" can raise a desktop notification, once per task per day, if you turn
+it on. These are browser notifications: this device, while the app is open in a tab. There is no
+service worker and no push service, so nothing reaches a phone with the app closed, and the
+button says what it does rather than claiming push.
+
 ### Samples, storage and histology
 
 Collect against a timepoint from a clickable catalogue of 56 tissues in the order a dissection
 goes, with whatever else the lab has typed before offered alongside. Samples go into a square of a
 box, one per square, in a freezer > rack > box tree that can be shared between workspaces.
+
+A **collection schema** is a named set of tissues the lab agreed on beforehand — the standard
+necropsy, written down once. Pick a cage and a schema and the whole round goes in at once, which
+is two interactions instead of thirty-six while somebody is holding forceps. The schema exists to
+stop drift: when each person ticks their own list, one study ends up with "left kidney", "kidney
+(L)" and both kidneys in one tube, and nobody notices until the analysis. Editing a schema never
+reaches back into samples already in a freezer.
+
+The round is all or nothing. Every sample ID leads with the animal it came from, so a tube found
+loose in a box is traceable without the database, and a second sample of the same tissue gets a
+suffix rather than a refusal. **Tube labels** print at cryovial size carrying the sample ID, the
+animal, the tissue and the date.
 
 A sample can be **prepped for histology**: fixative and time in it, cassette, block, orientation,
 stains, sections cut and their thickness. Stages move forwards only — in fixative, processing,
@@ -200,6 +264,8 @@ colony/             Django app
   events.py           append-only event log + publish/subscribe for add-ons
   rules.py            alert engine that keeps Task rows in sync
   census.py           cage-days, per diem, colony snapshot
+  overview.py         the dashboard's figures, every threshold from ColonyPolicy
+  calendar.py         dates derived from litters, matings, protocols and tasks
   api.py, serializers.py, permissions.py   REST API with per-lab roles
   admin.py            Django admin configuration
   management/commands/  seed_demo, run_rules
@@ -260,8 +326,10 @@ Add-ons can also define their own models (cryopreservation, experiments, surgeri
 
 ## Status
 
-**586 tests pass**: 438 Django tests (including `colony_core`) on Python 3.12 against SQLite, and
-148 frontend tests under Vitest. It has not been run against Postgres, and there is no CI yet.
+**763 tests pass**: 566 Django tests (including `colony_core`) on Python 3.12 against SQLite, and
+197 frontend tests under Vitest. `make check` runs both and the production build. It has not been
+run against Postgres. A GitHub Actions workflow is in `.github/workflows/ci.yml` but has never
+run, because the repository has no remote yet.
 
 Every assistant has been run live against Bedrock and the public databases rather than stubbed. The
 model-fallback chain, the citation check, the control-lane handling on gels and the cage-card mover
@@ -269,9 +337,11 @@ warning were all found and fixed by live runs.
 
 Known gaps, deliberately not hidden: the PK assistant takes about three minutes and holds the
 request open, so it needs to become a background job before this sits behind a load balancer; there
-is no organisation layer above workspaces; rat strain lookup from RGD is not written; the
-ARRIVE-format export is not written; and the charts report mean, SD, SEM and n but no group
-comparison, because the right test has to be chosen before the data is seen. Open findings from the
+is no organisation layer above workspaces; rat strain lookup from RGD is not written; a power
+calculation is not recorded with a study, so the sample-size item of the ARRIVE draft can only
+ever be a gap; reminders are browser notifications on one device rather than push, so nothing
+reaches a closed phone; and the charts report mean, SD, SEM and n but no group comparison,
+because the right test has to be chosen before the data is seen. Open findings from the
 Phase 0 reviews, and the policy questions for the PI, are in `docs/phase0-review.md`.
 
 Husbandry numbers in `ColonyPolicy` are common defaults, not regulations: set them to your
