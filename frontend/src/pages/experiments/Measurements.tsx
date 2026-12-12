@@ -13,11 +13,24 @@ import {
   type Assignment, type AssaySession, type Experiment, type MeasureCatalogue, type Page,
   type Series,
 } from '../../api'
+import { Link } from 'react-router-dom'
 import { useSession } from '../../session'
+import Collected from './Collected'
 import SeriesChart from './SeriesChart'
+import UploadReadings from './UploadReadings'
 import { withDraft, type Draft } from './charts'
 
 const today = () => new Date().toISOString().slice(0, 10)
+
+/** A week of dates from the chosen day, for the blank grid somebody fills in over the week. */
+function weekFrom(start: string): string[] {
+  const first = new Date(`${start}T00:00:00`)
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(first)
+    day.setDate(first.getDate() + i)
+    return day.toISOString().slice(0, 10)
+  })
+}
 
 /** A measure this study already holds, so the picker can offer the live ones first. */
 type Held = {
@@ -44,8 +57,13 @@ export default function Measurements({ study, animals }: Props) {
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [addingSession, setAddingSession] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  // Bumped whenever readings land, so an open table below reloads rather than going stale.
+  const [version, setVersion] = useState(0)
 
   const session = sessions.find((s) => s.id === sessionId) ?? null
+  const label = catalogue?.groups.flatMap((g) => g.measures)
+    .find((m) => m.key === measure)?.label ?? measure
   const shape = session
     ? 'curve'
     : catalogue?.groups.flatMap((g) => g.measures).find((m) => m.key === measure)?.shape
@@ -132,6 +150,7 @@ export default function Measurements({ study, animals }: Props) {
         { method: 'POST', body: { lab: lab.id, session: sessionId, rows } })
       setEntries({})
       setNote(`${result.recorded} ${result.recorded === 1 ? 'reading' : 'readings'} recorded.`)
+      setVersion((n) => n + 1)
       await Promise.all([loadSeries(), loadContext()])
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Nothing was recorded.')
@@ -188,12 +207,24 @@ export default function Measurements({ study, animals }: Props) {
           </label>
         )}
 
-        {canWrite && (
-          <button type="button" className="quiet"
-                  onClick={() => setAddingSession((open) => !open)}>
-            {addingSession ? 'Cancel' : 'New GTT / ITT'}
-          </button>
-        )}
+        <span className="bar-actions">
+          <Link className="button-link" to={`/studies/${study.id}/record?measure=${measure}${
+            sessionId ? `&session=${sessionId}` : ''}`}>
+            Print a recording sheet
+          </Link>
+          {canWrite && (
+            <button type="button" className="quiet"
+                    onClick={() => setUploading((open) => !open)}>
+              {uploading ? 'Close upload' : 'Upload a filled sheet'}
+            </button>
+          )}
+          {canWrite && (
+            <button type="button" className="quiet"
+                    onClick={() => setAddingSession((open) => !open)}>
+              {addingSession ? 'Cancel' : 'New GTT / ITT'}
+            </button>
+          )}
+        </span>
       </div>
 
       {measured.length > 0 && (
@@ -230,6 +261,18 @@ export default function Measurements({ study, animals }: Props) {
               {session.route && ` ${session.route}`}</>
           )}
         </p>
+      )}
+
+      {uploading && canWrite && lab && (
+        <UploadReadings
+          study={study} animals={animals} labId={lab.id} measure={measure}
+          measureLabel={label} units={series?.units ?? ''} shape={shape} sessionId={sessionId}
+          template={shape === 'curve' ? minutes : weekFrom(day)}
+          onSaved={async (count) => {
+            setNote(`${count} ${count === 1 ? 'reading' : 'readings'} saved from the file.`)
+            setVersion((n) => n + 1)
+            await Promise.all([loadSeries(), loadContext()])
+          }} />
       )}
 
       {shown && <SeriesChart series={shown} unsaved={drafts.length} />}
@@ -297,6 +340,15 @@ export default function Measurements({ study, animals }: Props) {
             treated as a correction, and what it replaced is kept on the animal’s timeline.
           </p>
         </>
+      )}
+
+      {lab && (
+        <Collected study={study} labId={lab.id} measured={measured} sessions={sessions}
+                   version={version} canWrite={canWrite}
+                   onSessionRemoved={async () => {
+                     setVersion((n) => n + 1)
+                     await loadContext()
+                   }} />
       )}
     </section>
   )
