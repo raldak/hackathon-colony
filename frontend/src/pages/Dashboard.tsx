@@ -1,38 +1,129 @@
+// The first screen after signing in: which workspace you are in, what needs doing in it, and the
+// handful of places you go from here. Workspaces come first because picking the wrong one is the
+// mistake that costs you — everything below the switcher is scoped to it.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api, PRIORITY_LABEL, withParams, type Page, type Task } from '../api'
 import { useSession } from '../session'
 
+const SHORTCUTS = [
+  { to: '/cages', title: 'Cages', what: 'Animals, matings, litters and genotypes' },
+  { to: '/cages/genotyping', title: 'Genotyping results', what: 'A file, or a photo of a gel' },
+  { to: '/cages/card', title: 'Read a cage card', what: 'Photograph it, check it, apply it' },
+  { to: '/studies', title: 'Studies', what: 'Groups, cohorts and dosing' },
+  { to: '/samples', title: 'Samples', what: 'Collections, boxes and freezers' },
+  { to: '/strains', title: 'Strain finder', what: 'What you have, and where to get the rest' },
+]
+
 export default function Dashboard() {
-  const { lab } = useSession()
+  const { lab, session } = useSession()
   const tasks = useQuery({
     queryKey: ['tasks', lab?.id],
     queryFn: () => api<Page<Task>>(withParams('/api/tasks/', { lab: lab?.id })),
     enabled: !!lab,
   })
 
-  if (tasks.isLoading) return <p className="muted">Loading tasks…</p>
-  if (tasks.error) return <p className="error" role="alert">{tasks.error.message}</p>
   const rows = tasks.data?.results ?? []
   const groups = ([4, 3, 2, 1] as const)
     .map((priority) => ({ priority, items: rows.filter((task) => task.priority === priority) }))
     .filter((group) => group.items.length)
+  const workspaces = session?.authenticated ? session.labs : []
+
+  return (
+    <div className="stack dashboard">
+      <Workspaces />
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Today in {lab?.name ?? 'this workspace'}</h2>
+          {!tasks.isLoading && <span className="pill">{rows.length} open</span>}
+        </div>
+        <div className="panel-body stack">
+          {tasks.isLoading && <p className="muted">Loading tasks…</p>}
+          {tasks.error && <p className="error" role="alert">{tasks.error.message}</p>}
+          {!tasks.isLoading && rows.length === 0 && (
+            <p className="empty">
+              Nothing needs doing. Tasks appear here after the daily rules run — weaning due,
+              genotypes outstanding, breeders past their age.
+            </p>
+          )}
+          {groups.map((group) => (
+            <div key={group.priority} className="task-group">
+              <h3 className="group-label">
+                <span className={`badge p${group.priority}`}>{PRIORITY_LABEL[group.priority]}</span>
+                <span className="muted small">{group.items.length}</span>
+              </h3>
+              <ul className="task-list">
+                {group.items.map((task) => <TaskRow key={task.id} task={task} />)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="section-head">Go to</h2>
+        <ul className="shortcut-grid">
+          {SHORTCUTS.map((item) => (
+            <li key={item.to}>
+              <Link to={item.to} className="shortcut">
+                <strong>{item.title}</strong>
+                <span className="muted small">{item.what}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {workspaces.length > 1 && (
+          <p className="muted small hint">
+            These open in {lab?.name}. Switch workspace above to work somewhere else.
+          </p>
+        )}
+      </section>
+    </div>
+  )
+}
+
+// Every workspace you belong to, as a card in its own species colour. One click switches; the
+// whole app re-tints, which is the point — you should never have to wonder which colony you are
+// looking at.
+function Workspaces() {
+  const { lab, setLabId, session } = useSession()
+  const workspaces = session?.authenticated ? session.labs : []
+  if (workspaces.length === 0) return null
 
   return (
     <section>
-      <div className="page-head">
-        <h1>Today's tasks</h1>
-        <span className="muted">{rows.length} open</span>
-      </div>
-      {rows.length === 0 && <p className="card">Nothing needs doing. Tasks appear here after the daily rules run.</p>}
-      {groups.map((group) => (
-        <div key={group.priority} className="task-group">
-          <h2><span className={`badge p${group.priority}`}>{PRIORITY_LABEL[group.priority]}</span></h2>
-          <ul className="task-list">
-            {group.items.map((task) => <TaskRow key={task.id} task={task} />)}
-          </ul>
-        </div>
-      ))}
+      <h2 className="section-head">
+        {workspaces.length === 1 ? 'Your workspace' : 'Your workspaces'}
+      </h2>
+      <ul className="workspace-grid">
+        {workspaces.map((workspace) => {
+          const here = workspace.id === lab?.id
+          const species = workspace.species_info
+          return (
+            <li key={workspace.id}>
+              <button type="button"
+                      className={`workspace ${here ? 'here' : ''}`}
+                      style={{ ['--tint' as string]: species.colour }}
+                      aria-current={here ? 'true' : undefined}
+                      onClick={() => setLabId(workspace.id)}>
+                <span className="workspace-top">
+                  <span className="dot" aria-hidden="true" />
+                  <strong>{workspace.name}</strong>
+                </span>
+                <span className="muted small">
+                  {species.name} · {species.latin}
+                </span>
+                <span className="workspace-foot">
+                  <span className="pill quiet-pill">{workspace.role}</span>
+                  {here && <span className="pill here-pill">You are here</span>}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
@@ -48,7 +139,7 @@ export function TaskRow({ task }: { task: Task }) {
     <li className="task card">
       <div className="task-main">
         <p className="task-title">{task.title}</p>
-        {task.detail && <p className="muted">{task.detail}</p>}
+        {task.detail && <p className="muted small">{task.detail}</p>}
         <p className="task-meta">
           {task.due_on && <span>Due {task.due_on}</span>}
           {task.cage_barcode && (

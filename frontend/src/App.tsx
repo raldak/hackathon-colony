@@ -87,11 +87,6 @@ const CAGE_MENU: MenuItem[] = [
   { to: '/imports', label: 'Import a spreadsheet', hint: 'Bring a colony in' },
 ]
 
-const STUDY_MENU: MenuItem[] = [
-  { to: '/studies', label: 'View studies' },
-  { to: '/samples', label: 'Samples and freezers' },
-]
-
 const LINE_MENU: MenuItem[] = [
   { to: '/strains', label: 'Strain finder', hint: 'What you have, and where to get the rest' },
   { to: '/lines', label: 'Ask about a line', hint: 'Answers with their sources' },
@@ -107,7 +102,8 @@ function Header() {
       <nav aria-label="Main">
         <NavLink to="/" end>Tasks</NavLink>
         <Menu label="Cages" base="/cages" items={CAGE_MENU} />
-        <Menu label="Studies" base="/studies" items={STUDY_MENU} />
+        <NavLink to="/studies">Studies</NavLink>
+        <NavLink to="/samples">Samples</NavLink>
         <Menu label="Lines" base="/strains"
               items={species?.line_explorer ? LINE_MENU : LINE_MENU.filter((i) => i.to !== '/lines')} />
         <NavLink to="/pk">PK</NavLink>

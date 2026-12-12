@@ -165,6 +165,8 @@ def draft_groups(answer: dict, *, levels: int = 2, species_key: str = "mouse") -
     checks a person still has to make. An empty draft is a normal outcome: if the literature in
     this answer has no cited mouse dose, there is nothing honest to propose.
     """
+    # "mouse" + "s" is "mouses". Species names have their own plurals; use them.
+    plural = species_table.get(species_key).plural
     doses = _species_doses(answer, species_key)
     compound = answer.get("compound") or "compound"
     draft: dict = {"compound": compound, "route": "", "route_code": "none", "groups": [], "basis": [], "warnings": [],
@@ -187,7 +189,7 @@ def draft_groups(answer: dict, *, levels: int = 2, species_key: str = "mouse") -
             scored.append((amount, units, entry))
     if not scored:
         draft["warnings"].append(
-            f"Doses in {species_key}s were found but none stated a mg/kg amount this app could "
+            f"Doses in {plural} were found but none stated a mg/kg amount this app could "
             "read. Read them and enter the groups yourself.")
         return draft
 
@@ -245,7 +247,7 @@ def draft_groups(answer: dict, *, levels: int = 2, species_key: str = "mouse") -
     limit = next((v for key, v in VOLUME_GUIDANCE_ML_PER_KG.items() if key in route.lower()), None)
     if limit:
         draft["confirm_before_use"].append(
-            f"Commonly published volume limit for {route} in {species_key}s is about {limit:g} mL/kg; your "
+            f"Commonly published volume limit for {route} in {plural} is about {limit:g} mL/kg; your "
             "protocol may be stricter. Work out the concentration you need from that, not from the dose alone.")
     for _, _, entry in chosen:
         if entry.get("tolerability"):

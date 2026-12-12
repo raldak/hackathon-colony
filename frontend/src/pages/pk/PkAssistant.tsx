@@ -5,13 +5,27 @@
 // citation is shown as unverified rather than hidden, the draft is clearly a proposal, and saving
 // it is a separate, deliberate act on a study the person picks.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type PkResult } from '../../api'
 import { useSession } from '../../session'
 import Answer from './Answer'
 import DraftGroups from './DraftGroups'
 
 const EXAMPLES = ['metformin', 'tamoxifen', 'rapamycin', 'doxycycline']
+
+// A lookup reads PubChem, ChEMBL and a dozen PubMed searches, and takes two to four minutes.
+// A button that says "Reading the literature…" for four minutes reads as a hung page, so the
+// wait says what is happening and how long it has been going. These are the stages the assistant
+// actually works through, timed from live runs; they are a description of the work, not progress
+// reported by the server, which is why none of them claims a percentage.
+const STAGES = [
+  { at: 0, text: 'Looking the compound up in PubChem…' },
+  { at: 15, text: 'Checking its development status in ChEMBL…' },
+  { at: 35, text: 'Searching PubMed for published dosing…' },
+  { at: 80, text: 'Still searching — pharmacokinetics papers are scattered across decades.' },
+  { at: 140, text: 'Reading what it found and checking every citation…' },
+  { at: 200, text: 'Nearly there. Long lookups usually finish around four minutes.' },
+]
 
 export default function PkAssistant() {
   const { lab } = useSession()
@@ -52,9 +66,10 @@ export default function PkAssistant() {
           aria-label="Compound name"
         />
         <button type="submit" disabled={busy || !compound.trim()}>
-          {busy ? 'Reading the literature…' : 'Look it up'}
+          {busy ? 'Reading…' : 'Look it up'}
         </button>
       </form>
+      {busy && <Waiting compound={compound} />}
       <p className="chips">
         {EXAMPLES.map((example) => (
           <button key={example} type="button" className="chip"
@@ -93,5 +108,37 @@ export default function PkAssistant() {
         </>
       )}
     </section>
+  )
+}
+
+// Elapsed time and what it is doing. Nothing here is faked: the clock is real, and the stage is
+// chosen by how long it has been going, which is all the client can honestly know.
+function Waiting({ compound }: { compound: string }) {
+  const [seconds, setSeconds] = useState(0)
+  const started = useRef(Date.now())
+
+  useEffect(() => {
+    started.current = Date.now()
+    setSeconds(0)
+    const tick = setInterval(
+      () => setSeconds(Math.floor((Date.now() - started.current) / 1000)), 1000)
+    return () => clearInterval(tick)
+  }, [compound])
+
+  const stage = [...STAGES].reverse().find((s) => seconds >= s.at) ?? STAGES[0]
+  const minutes = Math.floor(seconds / 60)
+  const clock = minutes > 0 ? `${minutes}m ${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
+
+  return (
+    <div className="waiting" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      <span className="waiting-text">
+        <strong>{stage.text}</strong>
+        <span className="muted small">
+          {clock} so far. This one is slow on purpose — it reads the papers rather than
+          recalling them, and you can leave the tab open.
+        </span>
+      </span>
+    </div>
   )
 }
