@@ -6,7 +6,7 @@ staticfiles/
 .env
 .env.local
 .env.production
-imports/
+/imports/
 cdk.out/
 node_modules/
 .claude/settings.local.json

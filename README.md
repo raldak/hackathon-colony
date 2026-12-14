@@ -64,7 +64,7 @@ Only the question you type and public identifiers leave the app, never a colony 
 
 ## Quick start
 
-You'll need **Python 3.10+** and **Node 20+**.
+You'll need **Python 3.10+** and **Node 22.19+** (24 recommended).
 
 ```bash
 git clone https://github.com/raldak/hackathon-colony.git

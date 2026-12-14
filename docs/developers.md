@@ -27,7 +27,7 @@ mice, matings, litters, a study and a freezer, and prints what the rules engine 
 
 ## Web interface (frontend/)
 
-Needs Node 20 or newer. With the Django server running on port 8000:
+Needs Node 22.19 or newer (24 recommended). With the Django server running on port 8000:
 
 ```bash
 cd frontend
